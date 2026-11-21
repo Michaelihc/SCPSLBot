@@ -12,6 +12,7 @@ using SCPSLBot.AI.FirstPersonControl.Combat;
 using SCPSLBot.AI.FirstPersonControl.Looking;
 using SCPSLBot.AI.FirstPersonControl.Mind;
 using SCPSLBot.AI.FirstPersonControl.Movement;
+using SCPSLBot.AI.FirstPersonControl.Objectives;
 using SCPSLBot.AI.FirstPersonControl.Perception.Senses;
 using SCPSLBot.AI.FirstPersonControl.Perception.Senses.Sight;
 using SCPSLBot.Components;
@@ -40,6 +41,7 @@ namespace SCPSLBot.AI.FirstPersonControl
         public FpcMindRunner MindRunner { get; }
 
         public FpcBotCombat Combat { get; }
+        public FpcBotObjective Objective { get; }
         public IBotNavigator Navigator { get; }
 
         /// <summary>Non-combat behaviors (explore, objective, ...); registered in <see cref="BotBehaviorFactory"/>.</summary>
@@ -76,6 +78,7 @@ namespace SCPSLBot.AI.FirstPersonControl
                 MindRunner = new FpcMindRunner();
 
                 Combat = new(this);
+                Objective = new(this);
                 Navigator = NavigationSystem.Instance.CreateNavigator(this);
                 Look = new(this);
                 Move = new(this);
@@ -147,6 +150,25 @@ namespace SCPSLBot.AI.FirstPersonControl
                 Brain.Suspend();
                 Locomotion.Stop();
                 DisplaySpectatorDiagnostics("held", "none");
+                yield break;
+            }
+
+            // Objectives pre-empt the brain, free combat and Surface idling: fight only hostiles in
+            // line of sight inside the engage radius, otherwise walk to or hold at the goal.
+            if (BotManager.Instance.TryGetObjective(BotHub.PlayerHub, out var objective))
+            {
+                Brain.Suspend();
+                var phase = Objective.Tick(objective);
+                if (phase == BotObjectivePhase.Engaging)
+                {
+                    pursuitDoors.Tick();
+                    DisplaySpectatorDiagnostics();
+                }
+                else
+                {
+                    DisplaySpectatorDiagnostics(phase == BotObjectivePhase.Holding ? "objective holding" : "objective moving", "objective point");
+                }
+
                 yield break;
             }
 

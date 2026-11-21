@@ -161,6 +161,26 @@ active. `HsmAdapter` and `ServerKeybinds` are open source at
 | Switch warmup modes (with `bots_only: false`) | `bot_warmup none\|standard` |
 | Check health and navigation | `bot_status`, `bot_health`, `nav status` |
 
+## Objectives and bulk control
+
+| Command (Remote Admin) | Effect |
+|---|---|
+| `bot_add <count> [role]` | Spawn 1–40 independent bots requesting a first-person role (default `ChaosRifleman`), outside the single-add cap |
+| `bot_order <playerId\|all> moveto <x> <y> <z>` / `hold` / `release` | Walk to a point, stand still, or return to the normal AI |
+| `bot_order <playerId\|all> objective <x> <y> <z> <radius>` | Walk to a point and hold it, fighting only hostiles in line of sight within `radius` m of the bot (0 never fights) |
+
+An objective pre-empts the bot's brain, free combat and Surface idling. Off-mesh points resolve to
+the nearest navmesh point, and an unreachable point holds at the end of the reachable path and
+retries. The latest order, hold, objective or release replaces the previous one; objectives survive
+role changes until released, removed or the round restarts.
+
+Plugins drive the same controls through `SCPSLBot.AI.BotOrders`: `Release(hub)`,
+`SetObjective(hub, point, engageRadius)` and `TryGetObjective(hub, out status)`.
+`SCPSLBot.Api.BotHostility.Resolver` (`Func<ReferenceHub, ReferenceHub, bool?>`, bot then candidate)
+overrides the native team comparison: `true` or `false` decides, `null` or a throwing resolver falls
+back to the native rules. The server combat policy still applies. Set it when the owning plugin
+enables and clear it when it disables.
+
 ## Documentation
 
 - [Warmup features](docs/warmup.md): the `bots_only` switch, arenas, respawns and the player menu
