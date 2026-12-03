@@ -43,6 +43,14 @@ public sealed class TickBudgetScenario : Scenario
         yield return ctx.EnsureRoundStarted();
         Player[] bots = NormalRoundWorld.Bots();
         yield return ctx.WaitUntil(() => bots.All(bot => bot.IsAlive), 10f, "all twenty bots spawned");
+        // Match the SCP workload across builds, including a native visibility controller
+        // with gameplay memory. The configured team queue determines how many SCPs play.
+        var scps = bots.Where(bot => bot.Team == Team.SCPs).OrderBy(bot => bot.PlayerId).ToArray();
+        for (int i = 0; i < scps.Length; i++)
+        {
+            var role = i % 2 == 0 ? RoleTypeId.Scp939 : RoleTypeId.Scp106;
+            Issue2World.Command(ctx, $"forcerole {scps[i].PlayerId} {role}");
+        }
         ctx.Require(bots.Length == 20 && bots.All(bot => bot.ReferenceHub.roleManager.CurrentRole is FpcStandardRoleBase),
             "twenty bots have native first-person roles");
         bool[] originalGodMode = bots.Select(bot => bot.IsGodModeEnabled).ToArray();
