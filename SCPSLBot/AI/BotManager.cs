@@ -199,7 +199,7 @@ namespace SCPSLBot.AI
                 sensingTrigger.isTrigger = true;
                 sensingTrigger.radius = 32f;
                 botHub.FpcPlayer.Perception.Attach(perceptionComponent, sensingTrigger,
-                    referenceHub.roleManager.CurrentRole.RoleTypeId);
+                    referenceHub.roleManager.CurrentRole?.RoleTypeId ?? RoleTypeId.None);
 
                 var sensingRigid = sensing.AddComponent<Rigidbody>();
                 sensingRigid.isKinematic = true;

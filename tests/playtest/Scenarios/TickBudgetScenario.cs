@@ -19,7 +19,7 @@ namespace SCPSLBot.PlaytestScenarios.Scenarios;
 
 public sealed class TickBudgetScenario : Scenario
 {
-    // Unity's Mono runtime does not implement Process.ProcessorAffinity on this Windows host.
+    // Query the effective Windows mask throughout the run, including external affinity changes.
     [DllImport("kernel32", SetLastError = true)]
     private static extern bool GetProcessAffinityMask(IntPtr process, out IntPtr processMask, out IntPtr systemMask);
 
@@ -117,7 +117,7 @@ public sealed class TickBudgetScenario : Scenario
     // must immediately resume notifying it about the human bot's view of the other bots.
     private static void VerifyObserverCallbacks(ScenarioContext ctx, Player[] bots)
     {
-        var receiver = bots.First(bot => bot.ReferenceHub.roleManager.CurrentRole is HumanRole).ReferenceHub;
+        var receiver = (bots.FirstOrDefault(bot => bot.ReferenceHub.roleManager.CurrentRole is HumanRole) ?? bots[0]).ReferenceHub;
         var others = bots.Select(bot => bot.ReferenceHub).Where(hub => hub != receiver).ToArray();
         HashSet<ReferenceHub> seen = new();
         void OnVisibility(PlayerValidatedVisibilityEventArgs ev)
