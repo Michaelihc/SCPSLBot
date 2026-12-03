@@ -37,9 +37,15 @@ Alongside the score tier, StatsBots keeps a combat skill rating that only sample
 - Inputs are firearm accuracy (hitting shots / shots), kill share (kills / (kills + deaths)) and firearm kills per combat minute, weighted by `skill_rating` config. Particle Disruptor, MicroHID, grenades and other non-firearm kills are not rating kills.
 - Combat time accrues only between bot interactions (a firearm hit on a bot, being hurt by a bot, a kill or a death) at most `combat_window_seconds` apart. A missed shot counts only when a bot interaction happens within that window, so idle time, safe-zone time and stray shots never lower the rating. Any player-versus-player damage suspends sampling for one window; SCP roles are not sampled.
 - Totals are stored as `Warmup.Skill.*` counters that decay with a configurable half-life (default 7 days). Rating = 1000 × skill × confidence, where confidence grows with the decayed number of kills plus deaths, so returning players rebuild quickly and long-inactive players fade to unranked.
-- Until a player reaches the decayed placement minimums (default 150 shots and 20 kills plus deaths) the HUD shows placement progress; afterwards it shows the configured rank and rating. `statsbots status` reports every component, the decayed sample and unsaved shots.
+- `statsbots status` reports the long-term skill components, configured placement and unsaved shots.
 
-Samples are persisted every `flush_seconds` (default 30), on leave and on disable. Rank thresholds are initial estimates; calibrate them from `statsbots status` data after a week of play.
+### Warmup season ladder
+
+The HUD and player-console `.warmuprank` show season placement, then the tier and displayed rating. `.warmuptop` lists the ten highest placed players, including offline players, with shared places for ties. Admins can use `statsbots rank <fullUserId>` and `statsbots top`.
+
+Each season starts with empty samples. Placement takes 100 weighted shots and 15 weighted kills plus deaths. Samples have a seven-day half-life. The season uses 35% accuracy, 35% kill share, 30% kill rate and a 40-event confidence scale. Bronze starts at 0, Silver at 800, Gold at 1,100, Platinum at 1,400, Diamond at 1,750 and Master at 2,050. The board updates at the skill flush (default 30 seconds) and on leave. The HUD includes pending combat.
+
+Increase `skill_rating.season_number` and reload the plugin to close the current season. StatsBots saves the final standings in the port-specific `StatsBots/seasons/season-<number>.json` and starts fresh placement. Keep the adjacent `current.json` when updating or restarting the server.
 
 ### HUD, titles, and settings
 
@@ -110,9 +116,9 @@ StatsBots 是 SCPSLBot 热身模式的玩家端配套插件。它复用 StatsSys
 - 评分由枪械命中率（命中射击 / 射击）、击杀占比（击杀 /（击杀 + 死亡））和每分钟交战枪械击杀数组成，权重在 `skill_rating` 配置中调整。粒子干扰器、MicroHID、手雷等非枪械击杀不计入评分。
 - 只有相邻两次机器人交互（枪械命中机器人、被机器人伤害、击杀或死亡）间隔不超过 `combat_window_seconds` 时才累计交战时间；未命中的射击只有在该窗口内发生机器人交互时才计入。因此挂机、待在安全区和乱射都不会拉低评分。任何玩家之间的伤害会暂停采样一个窗口；SCP 角色不采样。
 - 数据以 `Warmup.Skill.*` 计数器保存，并按可配置的半衰期（默认 7 天）衰减。评分 = 1000 × 技术 × 置信度，置信度随衰减后的击杀加死亡次数增长：回归玩家很快恢复，长期不玩的玩家会逐渐变为未定级。
-- 达到衰减后的定级门槛（默认 150 次射击和 20 次击杀加死亡）前，HUD 显示定级进度；之后显示配置的段位与评分。`statsbots status` 会列出所有分项、衰减样本和未保存的射击数。
+- `statsbots status` 会列出长期技术评分、衰减样本和未保存的射击数。
 
-采样每 `flush_seconds`（默认 30 秒）、玩家离开及插件停用时保存。段位阈值为初始估计，请在运行一周后根据 `statsbots status` 数据校准。
+赛季 HUD 和玩家控制台 `.warmuprank` 会显示赛季定级进度或段位与评分。`.warmuptop` 列出前十名。每个赛季独立定级，门槛为衰减后的 100 次射击与 15 次击杀加死亡。提高 `skill_rating.season_number` 后重载插件，会归档上一赛季的最终排名并开始新赛季。
 
 ### HUD、称号与设置
 

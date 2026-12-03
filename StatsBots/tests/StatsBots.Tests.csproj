@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="..\Core\SeasonLadder.cs" Link="Core\SeasonLadder.cs" />
     <Compile Include="..\Core\Identity.cs" Link="Core\Identity.cs" />
     <Compile Include="..\Core\Scoring.cs" Link="Core\Scoring.cs" />
     <Compile Include="..\Core\Catalogs.cs" Link="Core\Catalogs.cs" />

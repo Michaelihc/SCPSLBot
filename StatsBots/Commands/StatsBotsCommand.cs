@@ -9,9 +9,10 @@ namespace StatsBots.Commands;
 [CommandHandler(typeof(RemoteAdminCommandHandler))]
 internal sealed class StatsBotsCommand : ICommand
 {
+    private const string Usage = "statsbots status <userId> | rank <userId> | top | grant <userId> <titleId> | revoke <userId> <titleId>";
     public string Command => "statsbots";
     public string[] Aliases => new[] { "sb" };
-    public string Description => "Manage StatsBots warmup titles by exact full UserId.";
+    public string Description => "Inspect warmup standings and manage titles by full UserId.";
     public bool SanitizeResponse => false;
 
     public bool Execute(ArraySegment<string> arguments, ICommandSender sender, out string response)
@@ -28,9 +29,13 @@ internal sealed class StatsBotsCommand : ICommand
             response = "Missing permission: " + plugin.Config.AdminPermission;
             return false;
         }
+        if (arguments.Count == 1 && string.Equals(arguments.At(0), "top", StringComparison.OrdinalIgnoreCase))
+            return runtime.SeasonTop(null, out response);
+        if (arguments.Count == 2 && string.Equals(arguments.At(0), "rank", StringComparison.OrdinalIgnoreCase))
+            return runtime.SeasonRank(arguments.At(1), null, out response);
         if (arguments.Count < 2)
         {
-            response = "Usage: statsbots status <fullUserId> | grant <fullUserId> <titleId> | revoke <fullUserId> <titleId>";
+            response = Usage;
             return false;
         }
 
@@ -46,7 +51,7 @@ internal sealed class StatsBotsCommand : ICommand
             case "revoke" when arguments.Count >= 3:
                 return runtime.TryRevoke(userId, arguments.At(2), out response) == Integration.ProviderState.Ready;
             default:
-                response = "Usage: statsbots status <fullUserId> | grant <fullUserId> <titleId> | revoke <fullUserId> <titleId>";
+                response = Usage;
                 return false;
         }
     }

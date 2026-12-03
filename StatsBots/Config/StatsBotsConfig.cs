@@ -137,6 +137,9 @@ public sealed class SkillRatingConfig
     [Description("Enable combat skill sampling, persistence and the HUD rank.")]
     public bool Enabled { get; set; } = true;
 
+    [Description("Warmup season number. Increase and reload to archive the standings and start fresh placement.")]
+    public int SeasonNumber { get; set; } = 1;
+
     [Description("Half-life of stored combat totals in days. Recent fights dominate; inactive players lose sample confidence and eventually become unranked.")]
     public double HalfLifeDays { get; set; } = 7;
 
@@ -185,6 +188,7 @@ public sealed class SkillRatingConfig
 
     internal void Validate()
     {
+        SeasonNumber = System.Math.Max(1, SeasonNumber);
         HalfLifeDays = Clamp(HalfLifeDays, 0.5, 365, 7);
         CombatWindowSeconds = Clamp(CombatWindowSeconds, 2, 60, 10);
         CombatEpisodeSeconds = Clamp(CombatEpisodeSeconds, 0.5, 30, 3);
