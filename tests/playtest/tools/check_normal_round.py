@@ -24,16 +24,16 @@ parser.add_argument("--extensions", action="store_true",
     help="also load the test-only SCPSLPluginExtensions.dll (plugin_direload) for reload scenarios")
 parser.add_argument("--map-seed", type=int, help="map seed for a named scenario; the host otherwise fixes one seed")
 parser.add_argument("--benchmark-affinity", type=lambda value: int(value, 0),
-    help="server CPU mask for scpslbot-tick-budget; choose one logical processor on each of four physical cores")
+    help="server CPU mask for a tick-budget scenario; choose one logical processor on each of four physical cores")
 parser.add_argument("--round-bots", type=int, default=0, help="with --scenario, independent round bots to create and record with round_trace")
 parser.add_argument("--max-bots", type=int, help="with --scenario, override SCPSLBot's max_bot_count")
 parser.add_argument("--auto-run-delay", type=int, default=20, help="seconds before the harness runs a named scenario; a full lobby starts its round sooner than the default")
 parser.add_argument("--reconcile-interval", type=int, help="with --scenario, navigation.reconcile_interval_seconds")
 parser.add_argument("--native-team-queue", help="with --scenario, the native team queue that allocates those bots' roles")
 args = parser.parse_args()
-if args.benchmark_affinity is not None and (args.scenario != "scpslbot-tick-budget"
+if args.benchmark_affinity is not None and (args.scenario not in {"scpslbot-tick-budget", "scpslbot-firefight-tick-budget"}
         or args.benchmark_affinity <= 0 or args.benchmark_affinity.bit_count() != 4):
-    parser.error("--benchmark-affinity requires scpslbot-tick-budget and a four-processor mask")
+    parser.error("--benchmark-affinity requires a tick-budget scenario and a four-processor mask")
 repo = Path(__file__).resolve().parents[3]
 # A worktree outside the metarepo names it explicitly.
 workspace = Path(os.environ["SCPSL_METAREPO"]) if "SCPSL_METAREPO" in os.environ else next(

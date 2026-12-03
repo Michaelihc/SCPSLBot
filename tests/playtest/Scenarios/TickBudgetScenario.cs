@@ -17,7 +17,7 @@ using UnityEngine;
 
 namespace SCPSLBot.PlaytestScenarios.Scenarios;
 
-public sealed class TickBudgetScenario : Scenario
+public class TickBudgetScenario : Scenario
 {
     // Query the effective Windows mask throughout the run, including external affinity changes.
     [DllImport("kernel32", SetLastError = true)]
@@ -43,14 +43,7 @@ public sealed class TickBudgetScenario : Scenario
         yield return ctx.EnsureRoundStarted();
         Player[] bots = NormalRoundWorld.Bots();
         yield return ctx.WaitUntil(() => bots.All(bot => bot.IsAlive), 10f, "all twenty bots spawned");
-        // Match the SCP workload across builds, including a native visibility controller
-        // with gameplay memory. The configured team queue determines how many SCPs play.
-        var scps = bots.Where(bot => bot.Team == Team.SCPs).OrderBy(bot => bot.PlayerId).ToArray();
-        for (int i = 0; i < scps.Length; i++)
-        {
-            var role = i % 2 == 0 ? RoleTypeId.Scp939 : RoleTypeId.Scp106;
-            Issue2World.Command(ctx, $"forcerole {scps[i].PlayerId} {role}");
-        }
+        ArrangeRoles(ctx, bots);
         ctx.Require(bots.Length == 20 && bots.All(bot => bot.ReferenceHub.roleManager.CurrentRole is FpcStandardRoleBase),
             "twenty bots have native first-person roles");
         bool[] originalGodMode = bots.Select(bot => bot.IsGodModeEnabled).ToArray();
@@ -113,6 +106,17 @@ public sealed class TickBudgetScenario : Scenario
         }
     }
 
+    protected virtual void ArrangeRoles(ScenarioContext ctx, Player[] bots)
+    {
+        // Keep SCP gameplay and visibility costs comparable between builds.
+        var scps = bots.Where(bot => bot.Team == Team.SCPs).OrderBy(bot => bot.PlayerId).ToArray();
+        for (int i = 0; i < scps.Length; i++)
+        {
+            var role = i % 2 == 0 ? RoleTypeId.Scp939 : RoleTypeId.Scp106;
+            Issue2World.Command(ctx, $"forcerole {scps[i].PlayerId} {role}");
+        }
+    }
+
     // Attach each supported observer in turn, after timing ends. The native distributor
     // must immediately resume notifying it about the human bot's view of the other bots.
     private static void VerifyObserverCallbacks(ScenarioContext ctx, Player[] bots)
@@ -154,5 +158,58 @@ public sealed class TickBudgetScenario : Scenario
             ctx.Require(others.All(seen.Contains), "native role-sync listener received all other bots");
         }
         finally { FpcServerPositionDistributor.RoleSyncEvent -= OnRole; }
+    }
+}
+
+public sealed class FirefightTickBudgetScenario : TickBudgetScenario
+{
+    public override string Name => "scpslbot-firefight-tick-budget";
+    public override string Description => "Four-core tick budget during an autonomous ten-versus-ten Surface firefight.";
+
+    protected override void ArrangeRoles(ScenarioContext ctx, Player[] bots)
+    {
+        for (int i = 0; i < bots.Length; i++)
+        {
+            var role = i % 2 == 0 ? RoleTypeId.NtfPrivate : RoleTypeId.ChaosRifleman;
+            Issue2World.Command(ctx, $"forcerole {bots[i].PlayerId} {role}");
+        }
+    }
+
+    public override IEnumerator<float> Run(ScenarioContext ctx)
+    {
+        var shooters = new HashSet<int>();
+        var reloaded = new HashSet<int>();
+        var firedAfterReload = new HashSet<int>();
+        int shots = 0;
+        void OnShot(PlayerShotWeaponEventArgs ev)
+        {
+            if (!ev.Player.IsDummy)
+                return;
+            int id = ev.Player.PlayerId;
+            shots++;
+            shooters.Add(id);
+            if (reloaded.Contains(id))
+                firedAfterReload.Add(id);
+        }
+        void OnReload(PlayerReloadedWeaponEventArgs ev)
+        {
+            if (shooters.Contains(ev.Player.PlayerId))
+                reloaded.Add(ev.Player.PlayerId);
+        }
+        PlayerEvents.ShotWeapon += OnShot;
+        PlayerEvents.ReloadedWeapon += OnReload;
+        try
+        {
+            using var workload = base.Run(ctx);
+            while (workload.MoveNext())
+                yield return workload.Current;
+            ctx.Info($"BENCH_FIREFIGHT shots={shots} shooters={shooters.Count} resumed_after_reload={firedAfterReload.Count}");
+            ctx.Require(shooters.Count >= 10 && firedAfterReload.Count > 0, "at least half the bots fired and a shooter fired again after reloading");
+        }
+        finally
+        {
+            PlayerEvents.ShotWeapon -= OnShot;
+            PlayerEvents.ReloadedWeapon -= OnReload;
+        }
     }
 }

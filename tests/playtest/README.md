@@ -97,6 +97,9 @@ the limiter leaves room to measure the threshold. For comparisons, keep the hard
 tick cap, map, role mix and plugin set fixed. Divide total CPU milliseconds by total ticks to
 compare work at equal tick rates.
 For mixed rounds, SCP slots alternate between SCP-939 and SCP-106 so both builds run the same roles.
+The `scpslbot-firefight-tick-budget` variant assigns ten NTF privates and ten Chaos riflemen
+to native Surface spawns. It also requires ten distinct shooters and at least one to resume firing
+after a reload.
 
 ```powershell
 # Example for a host where logical processors 0, 2, 4 and 6 are on different physical cores.
