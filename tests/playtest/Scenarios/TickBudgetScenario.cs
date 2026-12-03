@@ -74,7 +74,12 @@ public class TickBudgetScenario : Scenario
                 double start = clock.Elapsed.TotalSeconds;
                 int frame = Time.frameCount;
                 var cpu = server.TotalProcessorTime;
-                yield return ctx.Wait(5f);
+                // Unity clamps simulation delta time during a hitch. End the sample on
+                // the first measured frame beyond the wall-clock deadline.
+                do
+                {
+                    yield return ctx.WaitOneFrame();
+                } while (clock.Elapsed.TotalSeconds - start < 5.0);
                 int ticks = Time.frameCount - frame;
                 double seconds = clock.Elapsed.TotalSeconds - start;
                 double cpuMs = (server.TotalProcessorTime - cpu).TotalMilliseconds;
