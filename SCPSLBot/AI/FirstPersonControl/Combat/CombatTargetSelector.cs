@@ -87,56 +87,54 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
             var botHub = botPlayer.BotHub.PlayerHub;
             var botPosition = botPlayer.PlayerPosition;
 
-            CombatTarget best = null;
+            var candidates = CombatWorldSnapshot.Get(Time.time);
             CombatTarget currentVisible = null;
-            float bestDistanceSquared = float.PositiveInfinity;
-            foreach (var candidate in CombatWorldSnapshot.Get(Time.time))
+            if (CurrentTarget != null)
             {
-                var distanceSquared = (botPosition - candidate.Position).sqrMagnitude;
-                if (distanceSquared > MaxTargetDistance * MaxTargetDistance
-                    || (distanceSquared >= bestDistanceSquared && candidate.Hub != CurrentTarget)
-                    || !AreHostile(botHub, candidate.Hub))
+                foreach (var entry in candidates)
                 {
-                    continue;
-                }
-
-                var selection = BuildTarget(candidate.Hub, Mathf.Sqrt(distanceSquared));
-                if (selection == null)
-                {
-                    continue;
-                }
-
-                if (candidate.Hub == CurrentTarget)
-                {
-                    currentVisible = selection;
-                }
-
-                if (best == null || selection.Distance < best.Distance)
-                {
-                    best = selection;
-                    bestDistanceSquared = distanceSquared;
+                    if (entry.Hub != CurrentTarget)
+                        continue;
+                    var squared = (botPosition - entry.Position).sqrMagnitude;
+                    if (squared <= MaxTargetDistance * MaxTargetDistance && AreHostile(botHub, entry.Hub))
+                        currentVisible = BuildTarget(entry.Hub, Mathf.Sqrt(squared));
+                    break;
                 }
             }
 
-            target = SelectStickyVisibleTarget(best, currentVisible);
+            if (currentVisible != null && Time.time - currentTargetSelectedTime < TargetSwitchLockSeconds)
+            {
+                target = currentVisible;
+                return true;
+            }
+
+            // A visible incumbent can only lose to a sufficiently closer challenger.
+            // Keep snapshot order when choosing between equally distant visible hubs.
+            float switchDistance = currentVisible?.Distance * TargetSwitchDistanceRatio ?? MaxTargetDistance;
+            float bestSquared = float.PositiveInfinity;
+            foreach (var entry in candidates)
+            {
+                var squared = (botPosition - entry.Position).sqrMagnitude;
+                if (squared > MaxTargetDistance * MaxTargetDistance || squared >= bestSquared)
+                    continue;
+
+                var selection = currentVisible;
+                if (entry.Hub != CurrentTarget)
+                {
+                    float distance = Mathf.Sqrt(squared);
+                    if (distance > switchDistance || !AreHostile(botHub, entry.Hub))
+                        continue;
+                    selection = BuildTarget(entry.Hub, distance);
+                }
+
+                if (selection != null && (target == null || selection.Distance < target.Distance))
+                {
+                    target = selection;
+                    bestSquared = squared;
+                }
+            }
+
             return target != null;
-        }
-
-        private CombatTarget SelectStickyVisibleTarget(CombatTarget best, CombatTarget currentVisible)
-        {
-            if (best == null || currentVisible == null || best.Hub == CurrentTarget)
-            {
-                return best;
-            }
-
-            if (Time.time - currentTargetSelectedTime < TargetSwitchLockSeconds)
-            {
-                return currentVisible;
-            }
-
-            return best.Distance <= currentVisible.Distance * TargetSwitchDistanceRatio
-                ? best
-                : currentVisible;
         }
 
         public bool TrySelectSurfaceTarget(out CombatTarget target)
