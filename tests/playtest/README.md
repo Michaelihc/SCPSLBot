@@ -97,6 +97,10 @@ from at least three quarters of the bots and at least 30 TPS in every window. Us
 the limiter leaves room to measure the threshold. For comparisons, keep the hardware, mask,
 tick cap, map, role mix and plugin set fixed. Divide total CPU milliseconds by total ticks to
 compare work at equal tick rates.
+After sampling, `BENCH_TAIL` reports the 99th-percentile tick duration, 1% low TPS
+(1000 divided by the mean duration in milliseconds of the slowest 1% of ticks), longest tick
+and number of ticks lasting at least 100 ms. `BENCH_CLOCK` and `BENCH_INTERVALS` retain
+the start time, stopwatch frequency and chronological deltas for comparison with server logs.
 For mixed rounds, SCP slots alternate between SCP-939 and SCP-106 so both builds run the same roles.
 The `scpslbot-firefight-tick-budget` variant splits the bots between NTF privates and Chaos riflemen
 at native Surface spawns. It also requires at least half the bots to fire and at least one to resume firing

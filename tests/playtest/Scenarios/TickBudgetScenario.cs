@@ -67,11 +67,14 @@ public class TickBudgetScenario : Scenario
             var previous = bots.Select(bot => bot.Position).ToArray();
             var moved = new bool[bots.Length];
             double lowestTps = double.MaxValue;
+            var intervals = new List<long>(4096);
+            DateTime startUtc = DateTime.UtcNow;
             var clock = Stopwatch.StartNew();
+            long lastSample = 0;
             int firstFrame = Time.frameCount;
             for (int window = 0; window < 12; window++)
             {
-                double start = clock.Elapsed.TotalSeconds;
+                long start = lastSample;
                 int frame = Time.frameCount;
                 var cpu = server.TotalProcessorTime;
                 // Unity clamps simulation delta time during a hitch. End the sample on
@@ -79,9 +82,12 @@ public class TickBudgetScenario : Scenario
                 do
                 {
                     yield return ctx.WaitOneFrame();
-                } while (clock.Elapsed.TotalSeconds - start < 5.0);
+                    long sample = clock.ElapsedTicks;
+                    intervals.Add(sample - lastSample);
+                    lastSample = sample;
+                } while (lastSample - start < 5L * Stopwatch.Frequency);
                 int ticks = Time.frameCount - frame;
-                double seconds = clock.Elapsed.TotalSeconds - start;
+                double seconds = (double)(lastSample - start) / Stopwatch.Frequency;
                 double cpuMs = (server.TotalProcessorTime - cpu).TotalMilliseconds;
                 double tps = ticks / seconds;
                 lowestTps = Math.Min(lowestTps, tps);
@@ -98,7 +104,10 @@ public class TickBudgetScenario : Scenario
                 }
                 ctx.Info($"BENCH_WINDOW n={window + 1} ticks={ticks} seconds={seconds:F3} tps={tps:F2} cpu_ms={cpuMs:F1} native={NativeCommandAdapter.RemoteAdmin("tps").Response}");
             }
-            double overall = (Time.frameCount - firstFrame) / clock.Elapsed.TotalSeconds;
+            int measuredFrames = Time.frameCount - firstFrame;
+            ctx.Require(intervals.Count == measuredFrames, $"captured one interval for each of {measuredFrames} server ticks");
+            double overall = measuredFrames * (double)Stopwatch.Frequency / lastSample;
+            ReportTickTimes(ctx, intervals, startUtc);
             int moving = moved.Count(value => value);
             ctx.Info($"BENCH_RESULT tps={overall:F2} lowest_window={lowestTps:F2} moved={moving}/{expected}");
             ctx.Require(moving >= Math.Ceiling(expected * 0.75), "at least three quarters of the bots travelled during the sample");
@@ -115,6 +124,28 @@ public class TickBudgetScenario : Scenario
             if (!restored)
                 throw new InvalidOperationException("Could not restore dedicated server affinity");
         }
+    }
+
+    private static void ReportTickTimes(ScenarioContext ctx, List<long> intervals, DateTime startUtc)
+    {
+        // Write only after timing ends. Chronological deltas let readers recompute percentiles
+        // or match an isolated stall to the server log without per-frame logging overhead.
+        ctx.Info($"BENCH_CLOCK start_utc={startUtc:O} frequency={Stopwatch.Frequency}");
+        const int chunkSize = 128;
+        for (int offset = 0; offset < intervals.Count; offset += chunkSize)
+        {
+            var chunk = intervals.GetRange(offset, Math.Min(chunkSize, intervals.Count - offset));
+            ctx.Info($"BENCH_INTERVALS offset={offset} deltas={string.Join(",", chunk)}");
+        }
+
+        intervals.Sort();
+        int count = intervals.Count;
+        int tailCount = (int)Math.Ceiling(count * 0.01);
+        double msPerUnit = 1000.0 / Stopwatch.Frequency;
+        double p99 = intervals[(int)Math.Ceiling(count * 0.99) - 1] * msPerUnit;
+        double slowestMean = intervals.Skip(count - tailCount).Average() * msPerUnit;
+        int hitches = intervals.Count(delta => delta * msPerUnit >= 100);
+        ctx.Info($"BENCH_TAIL ticks={count} p99_ms={p99:F2} low_1pct_tps={1000.0 / slowestMean:F2} max_ms={intervals[count - 1] * msPerUnit:F2} at_least_100ms={hitches}");
     }
 
     protected virtual void ArrangeRoles(ScenarioContext ctx, Player[] bots)
