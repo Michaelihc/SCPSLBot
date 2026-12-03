@@ -102,7 +102,7 @@ namespace SCPSLBot.AI.FirstPersonControl
 
             #region SCP-914
             mind.AddBelief(new Scp914Location(roomSense));
-            mind.AddBelief(new Scp914Controls(perception.GetSense<InteractablesWithinSightSense>()));
+            mind.AddBelief(new Scp914Controls(perception.GetSense<Scp914ControlsSightSense>()));
             mind.AddBelief(new Scp914RunningOnSetting(roomSense));
 
             mind.AddAction(new GoToStartScp914OnSetting(Scp914.Scp914KnobSetting.Fine, botPlayer));

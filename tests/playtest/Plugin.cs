@@ -13,6 +13,9 @@ namespace SCPSLBot.PlaytestScenarios;
 /// <summary>Test-only loader glue; this assembly contains no production feature code.</summary>
 public sealed class ScpslBotPlaytestScenariosPlugin : Plugin<ScenarioLibraryConfig>
 {
+    internal static long BenchmarkAffinity { get; private set; }
+    internal static int BenchmarkBots { get; private set; }
+    internal static int BenchmarkCpuRate { get; private set; }
     private string? originalTeamQueue;
     private bool ownsLobbyLock;
     public override string Name => "SCPSLBot.PlaytestScenarios";
@@ -24,6 +27,9 @@ public sealed class ScpslBotPlaytestScenariosPlugin : Plugin<ScenarioLibraryConf
 
     public override void Enable()
     {
+        BenchmarkAffinity = Config.BenchmarkAffinity;
+        BenchmarkBots = Config.BenchmarkBots;
+        BenchmarkCpuRate = Config.BenchmarkCpuRate;
         if (Config.LockLobby)
             ServerEvents.WaitingForPlayers += LockFixtureLobby;
         if (!string.IsNullOrEmpty(Config.NativeTeamQueue))
@@ -74,6 +80,9 @@ public sealed class ScpslBotPlaytestScenariosPlugin : Plugin<ScenarioLibraryConf
 
 public sealed class ScenarioLibraryConfig
 {
+    public long BenchmarkAffinity { get; set; }
+    public int BenchmarkBots { get; set; } = 20;
+    public int BenchmarkCpuRate { get; set; }
     public bool Enabled { get; set; } = true;
     public bool LockLobby { get; set; }
     public string NativeTeamQueue { get; set; } = string.Empty;
