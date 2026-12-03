@@ -1,7 +1,20 @@
 param($Context)
 $ErrorActionPreference = 'Stop'
 
-$settings = Get-LabSettings
+if ((Get-LabRound).state -eq 'lobby') {
+    $null = Start-LabRound
+}
+$actorId = $Context.Actor.id
+$null = Invoke-LabServer "/forcerole $actorId NtfPrivate"
+$null = Wait-LabActor { param($actor) $actor.role -eq 'NtfPrivate' } 'Expected the warmup player to spawn'
+$null = Invoke-LabServer "/god $actorId enable"
+$settings = Wait-LabCondition -Message 'The client did not receive both menu sections' -Condition {
+    $clientSettings = Get-LabSettings
+    $ids = @($clientSettings.settings.id)
+    if ($ids -contains 1130003 -and $ids -contains 1090001 -and $ids -contains 1090002) {
+        $clientSettings
+    }
+}
 $warmup = @($settings.settings | Where-Object { $_.id -ge 1130000 -and $_.id -lt 1131000 })
 $useKeys = @($settings.settings | Where-Object { $_.id -in @(1090001, 1090002) -and $_.type -eq 'SSKeybindSetting' })
 if ($warmup.Count -lt 2 -or $useKeys.Count -ne 2) {
