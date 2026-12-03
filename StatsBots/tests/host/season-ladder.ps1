@@ -48,10 +48,13 @@ try {
     $deadline = [datetime]::UtcNow.AddSeconds(40)
     do {
         $rows = (Invoke-LabServer '/statsbots top') -join ' '
-        if ($rows -match '#1  .+ ·  (Bronze|Silver|Gold|Platinum|Diamond|Master) \d+') { break }
+        $personal = (Invoke-LabServer "/statsbots rank $uid") -join ' '
+        $score = [regex]::Match($personal, 'season 1 · ((?:Bronze|Silver|Gold|Platinum|Diamond|Master) \d+)').Groups[1].Value
+        $listed = $score -and $rows.Contains("#1  OfflineLab-1  ·  $score")
+        if ($listed) { break }
         Start-Sleep -Seconds 1
     } while ([datetime]::UtcNow -lt $deadline)
-    if ($rows -notmatch '#1  ') { throw "No placed player appeared after the flush. $rows" }
+    if (!$listed) { throw "Personal rank and published standings did not converge. $personal / $rows" }
     $null = Invoke-LabSetup '.warmuprank'
     $null = Invoke-LabInput @{frames=40}
     Invoke-LabScreenshot -Name rated-hud | Out-Null
