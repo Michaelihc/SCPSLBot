@@ -1,4 +1,10 @@
 using LabApi.Features.Wrappers;
+using LabApi.Events.Arguments.PlayerEvents;
+using LabApi.Events.Handlers;
+using Mirror;
+using PlayerRoles;
+using PlayerRoles.FirstPersonControl;
+using PlayerRoles.FirstPersonControl.NetworkMessages;
 using PlaytestHarness.Core;
 using SCPSLBot.PlaytestScenarios.Harness;
 using System;
@@ -6,6 +12,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
+using Unity.Jobs.LowLevel.Unsafe;
 using UnityEngine;
 
 namespace SCPSLBot.PlaytestScenarios.Scenarios;
@@ -36,18 +43,22 @@ public sealed class TickBudgetScenario : Scenario
         yield return ctx.EnsureRoundStarted();
         Player[] bots = NormalRoundWorld.Bots();
         yield return ctx.WaitUntil(() => bots.All(bot => bot.IsAlive), 10f, "all twenty bots spawned");
+        ctx.Require(bots.Length == 20 && bots.All(bot => bot.ReferenceHub.roleManager.CurrentRole is FpcStandardRoleBase),
+            "twenty bots have native first-person roles");
         bool[] originalGodMode = bots.Select(bot => bot.IsGodModeEnabled).ToArray();
+        int originalWorkers = JobsUtility.JobWorkerCount;
         try
         {
             ctx.Require(SetProcessAffinityMask(server.Handle, new IntPtr(mask))
                 && GetProcessAffinityMask(server.Handle, out var actual, out _) && actual.ToInt64() == mask,
                 $"dedicated server affinity is 0x{mask:X}");
+            JobsUtility.JobWorkerCount = Math.Min(originalWorkers, 3);
             ctx.Arrange("keep twenty autonomous opponents alive throughout the measurement", () =>
             {
                 foreach (var bot in bots)
                     bot.IsGodModeEnabled = true;
             });
-            ctx.Info($"BENCH_SETUP cap={Application.targetFrameRate} roles={string.Join(",", bots.Select(bot => bot.Role))}");
+            ctx.Info($"BENCH_SETUP cap={Application.targetFrameRate} workers={JobsUtility.JobWorkerCount} mask=0x{mask:X} roles={string.Join(",", bots.Select(bot => bot.Role))}");
             yield return ctx.Wait(8f);
             var previous = bots.Select(bot => bot.Position).ToArray();
             var moved = new bool[bots.Length];
@@ -65,9 +76,10 @@ public sealed class TickBudgetScenario : Scenario
                 double cpuMs = (server.TotalProcessorTime - cpu).TotalMilliseconds;
                 double tps = ticks / seconds;
                 lowestTps = Math.Min(lowestTps, tps);
+                ctx.Require(GetProcessAffinityMask(server.Handle, out actual, out _) && actual.ToInt64() == mask
+                    && bots.All(bot => bot.IsAlive), "four processors and twenty live bots throughout the sample");
                 for (int i = 0; i < bots.Length; i++)
                 {
-                    ctx.Require(bots[i].IsAlive, $"bot {bots[i].PlayerId} remained alive");
                     var position = bots[i].Position;
                     moved[i] |= Vector3.Distance(position, previous[i]) >= 1f;
                     previous[i] = position;
@@ -79,13 +91,60 @@ public sealed class TickBudgetScenario : Scenario
             ctx.Info($"BENCH_RESULT tps={overall:F2} lowest_window={lowestTps:F2} moved={moving}/20");
             ctx.Require(moving >= 15, "at least fifteen autonomous bots travelled during the sample");
             ctx.Require(lowestTps >= 30, "every five-second window sustained 30 TPS");
+            VerifyObserverCallbacks(ctx, bots);
         }
         finally
         {
-            ctx.Require(SetProcessAffinityMask(server.Handle, originalAffinity), "restore server affinity");
+            JobsUtility.JobWorkerCount = originalWorkers;
+            bool restored = SetProcessAffinityMask(server.Handle, originalAffinity);
             for (int i = 0; i < bots.Length; i++)
                 if (!bots[i].IsDestroyed)
                     bots[i].IsGodModeEnabled = originalGodMode[i];
+            if (!restored)
+                throw new InvalidOperationException("Could not restore dedicated server affinity");
         }
+    }
+
+    // Attach each supported observer in turn, after timing ends. The native distributor
+    // must immediately resume notifying it about the human bot's view of the other bots.
+    private static void VerifyObserverCallbacks(ScenarioContext ctx, Player[] bots)
+    {
+        var receiver = bots.First(bot => bot.ReferenceHub.roleManager.CurrentRole is HumanRole).ReferenceHub;
+        var others = bots.Select(bot => bot.ReferenceHub).Where(hub => hub != receiver).ToArray();
+        HashSet<ReferenceHub> seen = new();
+        void OnVisibility(PlayerValidatedVisibilityEventArgs ev)
+        {
+            if (ev.Player.ReferenceHub == receiver)
+                seen.Add(ev.Target.ReferenceHub);
+        }
+        RoleTypeId OnRole(ReferenceHub target, ReferenceHub observer, RoleTypeId role, NetworkWriter writer)
+        {
+            if (observer == receiver)
+                seen.Add(target);
+            return role;
+        }
+
+        var message = new FpcPositionMessage(receiver);
+        using var writer = NetworkWriterPool.Get();
+        message.Write(writer);
+        ctx.Info($"BENCH_RECEIVER bytes={writer.Position}");
+        PlayerEvents.ValidatedVisibility += OnVisibility;
+        try
+        {
+            writer.Reset();
+            message.Write(writer);
+            ctx.Require(others.All(seen.Contains), "native visibility listener received all other bots");
+        }
+        finally { PlayerEvents.ValidatedVisibility -= OnVisibility; }
+
+        seen.Clear();
+        FpcServerPositionDistributor.RoleSyncEvent += OnRole;
+        try
+        {
+            writer.Reset();
+            message.Write(writer);
+            ctx.Require(others.All(seen.Contains), "native role-sync listener received all other bots");
+        }
+        finally { FpcServerPositionDistributor.RoleSyncEvent -= OnRole; }
     }
 }

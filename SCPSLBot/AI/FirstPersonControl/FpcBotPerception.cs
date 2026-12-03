@@ -1,4 +1,3 @@
-using Interactables.Interobjects.DoorUtils;
 using PlayerRoles.FirstPersonControl;
 using SCPSLBot.AI.FirstPersonControl.Perception;
 using SCPSLBot.AI.FirstPersonControl.Perception.Senses;
@@ -7,11 +6,9 @@ using PlayerRoles;
 using SCPSLBot.Components;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Unity.Collections;
 using Unity.Jobs;
 using UnityEngine;
-using UnityEngine.Profiling;
 
 namespace SCPSLBot.AI.FirstPersonControl
 {
@@ -21,7 +18,6 @@ namespace SCPSLBot.AI.FirstPersonControl
         // SightSense constructor succeeded and that growth OOMed, the just-created disposable
         // would never enter this ownership list and constructor rollback could not reach it.
         public List<ISense> Senses { get; } = new(8);
-        public DoorsWithinSightSense DoorsSense { get; private set; }
         public ItemsInInventorySense InventorySense { get; private set; }
 
         #region Debugging
@@ -34,18 +30,14 @@ namespace SCPSLBot.AI.FirstPersonControl
             {
                 Senses.Add(new ItemsWithinSightSense(fpcBotPlayer));
 
-                DoorsSense = new DoorsWithinSightSense(fpcBotPlayer);
-                Senses.Add(DoorsSense);
-
                 InventorySense = new ItemsInInventorySense(fpcBotPlayer);
                 Senses.Add(InventorySense);
 
                 Senses.Add(new GlassSightSense(fpcBotPlayer));
                 Senses.Add(new LockersWithinSightSense(fpcBotPlayer));
-                Senses.Add(new SpatialSense(fpcBotPlayer));
                 roomSense = new RoomSightSense(fpcBotPlayer);
                 Senses.Add(roomSense);
-                Senses.Add(new InteractablesWithinSightSense(fpcBotPlayer));
+                Senses.Add(new Scp914ControlsSightSense(fpcBotPlayer));
 
                 foreach (var sense in Senses)
                 {
@@ -162,19 +154,6 @@ namespace SCPSLBot.AI.FirstPersonControl
                 if (count > 0 && !isDisposed)
                     JobHandle.CompleteAll(jobHandlesBuffer.GetSubArray(0, count));
             }
-        }
-
-        public IEnumerable<DoorVariant> GetDoorsOnPath(IEnumerable<Vector3> pathOfPoints)
-        {
-            var rays = pathOfPoints.Zip(pathOfPoints.Skip(1), (point, nextPoint) => new Ray(point, nextPoint - point));
-
-            var doorsOnPath = rays
-                .Select(ray => DoorsSense.DoorsWithinSight
-                    .FirstOrDefault(door => door.GetComponentsInChildren<Collider>()
-                        .Any(collider => collider.Raycast(ray, out _, 1f))))
-                .Where(d => d != null);
-
-            return doorsOnPath;
         }
 
         public T GetSense<T>() where T : class

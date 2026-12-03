@@ -19,6 +19,8 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
     /// </summary>
     internal sealed class FpcBotCombat
     {
+        private static readonly int DoorMask = LayerMask.GetMask("Door");
+        private static readonly int DoorAndGlassMask = LayerMask.GetMask("Door", "Glass");
         private const float DoorInteractDistance = 2f;
 
         private readonly FpcBotPlayer botPlayer;
@@ -188,7 +190,7 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
 
             foreach (var (point, nextPoint) in navigator.PathSegments)
             {
-                if (!Physics.Linecast(point, nextPoint, out var hit, LayerMask.GetMask("Door")))
+                if (!Physics.Linecast(point, nextPoint, out var hit, DoorMask))
                 {
                     continue;
                 }
@@ -259,7 +261,7 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
                 origin,
                 direction / distanceToTarget,
                 distanceToTarget,
-                LayerMask.GetMask("Door", "Glass"),
+                DoorAndGlassMask,
                 QueryTriggerInteraction.Ignore);
             Array.Sort(hits, (left, right) => left.distance.CompareTo(right.distance));
 
