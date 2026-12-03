@@ -45,7 +45,8 @@ nothing failed or skipped.
 | `--native-team-queue <queue>` | With `--scenario`: the native team queue that allocates those bots' roles |
 | `--reconcile-interval <seconds>` | With `--scenario`: sets `navigation.reconcile_interval_seconds` |
 | `--auto-run-delay <seconds>` | With `--scenario`: seconds before the harness runs it; a full lobby starts its round sooner than the default 20 |
-| `--benchmark-affinity <mask>` | Windows CPU affinity for the twenty-bot TPS scenario. Select one logical processor on each of four distinct physical cores. |
+| `--benchmark-affinity <mask>` | Windows CPU affinity for the tick-budget scenarios. Select one logical processor on each of four distinct physical cores. |
+| `--benchmark-cpu-rate <rate>` | Optional Windows job hard cap during warmup and measurement, in hundredths of a percent of host CPU capacity. Zero leaves the benchmark uncapped. |
 
 The bundle uses the fixed `plugins/8910/` and `configs/8910/` names and exactly one
 `ServerKeybinds.dll`. Scenarios never write `Round.IsLocked` and the Standard population and escape
@@ -91,19 +92,21 @@ non-keycard doors (forward direction). Each run uses a fresh map seed, which the
 
 The tick-budget scenario measures twelve five-second windows after warmup. It records Unity frames
 per wall-clock second, native TPS and dedicated-process CPU milliseconds, with a maximum of three
-Unity job workers. Twenty live first-person bots play under god mode. The gate requires movement
-from at least fifteen bots and at least 30 TPS in every window. Use a server tick cap above 30 so
+Unity job workers. The configured round population plays under god mode. The gate requires movement
+from at least three quarters of the bots and at least 30 TPS in every window. Use a server tick cap above 30 so
 the limiter leaves room to measure the threshold. For comparisons, keep the hardware, mask,
 tick cap, map, role mix and plugin set fixed. Divide total CPU milliseconds by total ticks to
 compare work at equal tick rates.
 For mixed rounds, SCP slots alternate between SCP-939 and SCP-106 so both builds run the same roles.
-The `scpslbot-firefight-tick-budget` variant assigns ten NTF privates and ten Chaos riflemen
-to native Surface spawns. It also requires ten distinct shooters and at least one to resume firing
+The `scpslbot-firefight-tick-budget` variant splits the bots between NTF privates and Chaos riflemen
+at native Surface spawns. It also requires at least half the bots to fire and at least one to resume firing
 after a reload.
 
 ```powershell
 # Example for a host where logical processors 0, 2, 4 and 6 are on different physical cores.
 python tests/playtest/tools/check_normal_round.py --scenario scpslbot-tick-budget --benchmark-affinity 0x55 --max-bots 20 --round-bots 20 --native-team-queue 41314431434141134314 --map-seed 4242 --auto-run-delay 2 --limit 190
+# On a 32-logical-processor host, 312 gives the server roughly one logical processor of aggregate CPU time.
+python tests/playtest/tools/check_normal_round.py --scenario scpslbot-firefight-tick-budget --benchmark-affinity 0x55 --benchmark-cpu-rate 312 --max-bots 35 --round-bots 35 --map-seed 4242 --auto-run-delay 2 --limit 210
 ```
 
 Bot-cap checks observe native spectators, live `bot_add` spawns and repeated cap rejections:

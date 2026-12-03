@@ -27,7 +27,7 @@ public class TickBudgetScenario : Scenario
     private static extern bool SetProcessAffinityMask(IntPtr process, IntPtr mask);
 
     public override string Name => "scpslbot-tick-budget";
-    public override string Description => "Sustain 30 server ticks per second with twenty autonomous round bots on four cores.";
+    public override string Description => "Sustain 30 server ticks per second with the configured bot population on four cores.";
     public override FidelityRange Supported => FidelityRange.Only(Fidelity.Standard);
     public override bool IncludeInRunAll => false;
     public override float TimeoutSeconds => 150f;
@@ -39,13 +39,15 @@ public class TickBudgetScenario : Scenario
         long mask = ScpslBotPlaytestScenariosPlugin.BenchmarkAffinity;
         ctx.Require(mask > 0 && Convert.ToString(mask, 2).Count(bit => bit == '1') == 4
             && (originalAffinity.ToInt64() & mask) == mask, $"fixture mask 0x{mask:X} selects four available processors (0x{originalAffinity.ToInt64():X})");
-        yield return ctx.WaitUntil(() => NormalRoundWorld.Bots().Length == 20, 20f, "twenty native round bots exist");
+        int expected = ScpslBotPlaytestScenariosPlugin.BenchmarkBots;
+        ctx.Require(expected >= 2, "at least two round bots configured");
+        yield return ctx.WaitUntil(() => NormalRoundWorld.Bots().Length == expected, 30f, $"{expected} native round bots exist");
         yield return ctx.EnsureRoundStarted();
         Player[] bots = NormalRoundWorld.Bots();
-        yield return ctx.WaitUntil(() => bots.All(bot => bot.IsAlive), 10f, "all twenty bots spawned");
+        yield return ctx.WaitUntil(() => bots.All(bot => bot.IsAlive), 10f, "all round bots spawned");
         ArrangeRoles(ctx, bots);
-        ctx.Require(bots.Length == 20 && bots.All(bot => bot.ReferenceHub.roleManager.CurrentRole is FpcStandardRoleBase),
-            "twenty bots have native first-person roles");
+        ctx.Require(bots.Length == expected && bots.All(bot => bot.ReferenceHub.roleManager.CurrentRole is FpcStandardRoleBase),
+            $"{expected} bots have native first-person roles");
         bool[] originalGodMode = bots.Select(bot => bot.IsGodModeEnabled).ToArray();
         int originalWorkers = JobsUtility.JobWorkerCount;
         try
@@ -54,12 +56,13 @@ public class TickBudgetScenario : Scenario
                 && GetProcessAffinityMask(server.Handle, out var actual, out _) && actual.ToInt64() == mask,
                 $"dedicated server affinity is 0x{mask:X}");
             JobsUtility.JobWorkerCount = Math.Min(originalWorkers, 3);
-            ctx.Arrange("keep twenty autonomous opponents alive throughout the measurement", () =>
+            using var cpuBudget = BenchmarkCpuBudget.Apply(server, ScpslBotPlaytestScenariosPlugin.BenchmarkCpuRate);
+            ctx.Arrange("keep all autonomous opponents alive throughout the measurement", () =>
             {
                 foreach (var bot in bots)
                     bot.IsGodModeEnabled = true;
             });
-            ctx.Info($"BENCH_SETUP cap={Application.targetFrameRate} workers={JobsUtility.JobWorkerCount} mask=0x{mask:X} roles={string.Join(",", bots.Select(bot => bot.Role))}");
+            ctx.Info($"BENCH_SETUP cap={Application.targetFrameRate} workers={JobsUtility.JobWorkerCount} mask=0x{mask:X} cpu_rate={ScpslBotPlaytestScenariosPlugin.BenchmarkCpuRate} roles={string.Join(",", bots.Select(bot => bot.Role))}");
             yield return ctx.Wait(8f);
             var previous = bots.Select(bot => bot.Position).ToArray();
             var moved = new bool[bots.Length];
@@ -78,7 +81,8 @@ public class TickBudgetScenario : Scenario
                 double tps = ticks / seconds;
                 lowestTps = Math.Min(lowestTps, tps);
                 ctx.Require(GetProcessAffinityMask(server.Handle, out actual, out _) && actual.ToInt64() == mask
-                    && bots.All(bot => bot.IsAlive), "four processors and twenty live bots throughout the sample");
+                    && (cpuBudget == null || cpuBudget.IsEnforced(server))
+                    && bots.All(bot => bot.IsAlive), $"four processors, configured CPU budget and {expected} live bots throughout the sample");
                 for (int i = 0; i < bots.Length; i++)
                 {
                     var position = bots[i].Position;
@@ -89,8 +93,8 @@ public class TickBudgetScenario : Scenario
             }
             double overall = (Time.frameCount - firstFrame) / clock.Elapsed.TotalSeconds;
             int moving = moved.Count(value => value);
-            ctx.Info($"BENCH_RESULT tps={overall:F2} lowest_window={lowestTps:F2} moved={moving}/20");
-            ctx.Require(moving >= 15, "at least fifteen autonomous bots travelled during the sample");
+            ctx.Info($"BENCH_RESULT tps={overall:F2} lowest_window={lowestTps:F2} moved={moving}/{expected}");
+            ctx.Require(moving >= Math.Ceiling(expected * 0.75), "at least three quarters of the bots travelled during the sample");
             ctx.Require(lowestTps >= 30, "every five-second window sustained 30 TPS");
             VerifyObserverCallbacks(ctx, bots);
         }
@@ -164,7 +168,7 @@ public class TickBudgetScenario : Scenario
 public sealed class FirefightTickBudgetScenario : TickBudgetScenario
 {
     public override string Name => "scpslbot-firefight-tick-budget";
-    public override string Description => "Four-core tick budget during an autonomous ten-versus-ten Surface firefight.";
+    public override string Description => "Four-core tick budget during an autonomous NTF versus Chaos Surface firefight.";
 
     protected override void ArrangeRoles(ScenarioContext ctx, Player[] bots)
     {
@@ -203,13 +207,14 @@ public sealed class FirefightTickBudgetScenario : TickBudgetScenario
             using var workload = base.Run(ctx);
             while (workload.MoveNext())
                 yield return workload.Current;
-            ctx.Info($"BENCH_FIREFIGHT shots={shots} shooters={shooters.Count} resumed_after_reload={firedAfterReload.Count}");
-            ctx.Require(shooters.Count >= 10 && firedAfterReload.Count > 0, "at least half the bots fired and a shooter fired again after reloading");
         }
         finally
         {
             PlayerEvents.ShotWeapon -= OnShot;
             PlayerEvents.ReloadedWeapon -= OnReload;
+            ctx.Info($"BENCH_FIREFIGHT shots={shots} shooters={shooters.Count} resumed_after_reload={firedAfterReload.Count}");
         }
+        ctx.Require(shooters.Count >= Math.Ceiling(ScpslBotPlaytestScenariosPlugin.BenchmarkBots * 0.5)
+            && firedAfterReload.Count > 0, "at least half the bots fired and a shooter fired again after reloading");
     }
 }
