@@ -1,0 +1,83 @@
+using LabApi.Features.Wrappers;
+using PlaytestHarness.Core;
+using SCPSLBot.PlaytestScenarios.Harness;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using UnityEngine;
+
+namespace SCPSLBot.PlaytestScenarios.Scenarios;
+
+public sealed class TickBudgetScenario : Scenario
+{
+    public override string Name => "scpslbot-tick-budget";
+    public override string Description => "Sustain 30 server ticks per second with twenty autonomous round bots on four cores.";
+    public override FidelityRange Supported => FidelityRange.Only(Fidelity.Standard);
+    public override bool IncludeInRunAll => false;
+    public override float TimeoutSeconds => 150f;
+
+    public override IEnumerator<float> Run(ScenarioContext ctx)
+    {
+        using Process server = Process.GetCurrentProcess();
+        IntPtr originalAffinity = server.ProcessorAffinity;
+        long mask = ScpslBotPlaytestScenariosPlugin.BenchmarkAffinity;
+        ctx.Require(mask > 0 && Convert.ToString(mask, 2).Count(bit => bit == '1') == 4
+            && (originalAffinity.ToInt64() & mask) == mask, "fixture selected four available processors");
+        yield return ctx.WaitUntil(() => NormalRoundWorld.Bots().Length == 20, 20f, "twenty native round bots exist");
+        yield return ctx.EnsureRoundStarted();
+        Player[] bots = NormalRoundWorld.Bots();
+        yield return ctx.WaitUntil(() => bots.All(bot => bot.IsAlive), 10f, "all twenty bots spawned");
+        bool[] originalGodMode = bots.Select(bot => bot.IsGodModeEnabled).ToArray();
+        try
+        {
+            server.ProcessorAffinity = new IntPtr(mask);
+            server.Refresh();
+            ctx.Require(server.ProcessorAffinity.ToInt64() == mask, $"dedicated server affinity is 0x{mask:X}");
+            ctx.Arrange("keep twenty autonomous opponents alive throughout the measurement", () =>
+            {
+                foreach (var bot in bots)
+                    bot.IsGodModeEnabled = true;
+            });
+            ctx.Info($"BENCH_SETUP cap={Application.targetFrameRate} roles={string.Join(",", bots.Select(bot => bot.Role))}");
+            yield return ctx.Wait(8f);
+            var previous = bots.Select(bot => bot.Position).ToArray();
+            var moved = new bool[bots.Length];
+            double lowestTps = double.MaxValue;
+            var clock = Stopwatch.StartNew();
+            int firstFrame = Time.frameCount;
+            for (int window = 0; window < 12; window++)
+            {
+                double start = clock.Elapsed.TotalSeconds;
+                int frame = Time.frameCount;
+                var cpu = server.TotalProcessorTime;
+                yield return ctx.Wait(5f);
+                int ticks = Time.frameCount - frame;
+                double seconds = clock.Elapsed.TotalSeconds - start;
+                double cpuMs = (server.TotalProcessorTime - cpu).TotalMilliseconds;
+                double tps = ticks / seconds;
+                lowestTps = Math.Min(lowestTps, tps);
+                for (int i = 0; i < bots.Length; i++)
+                {
+                    ctx.Require(bots[i].IsAlive, $"bot {bots[i].PlayerId} remained alive");
+                    var position = bots[i].Position;
+                    moved[i] |= Vector3.Distance(position, previous[i]) >= 1f;
+                    previous[i] = position;
+                }
+                ctx.Info($"BENCH_WINDOW n={window + 1} ticks={ticks} seconds={seconds:F3} tps={tps:F2} cpu_ms={cpuMs:F1} native={NativeCommandAdapter.RemoteAdmin("tps").Response}");
+            }
+            double overall = (Time.frameCount - firstFrame) / clock.Elapsed.TotalSeconds;
+            int moving = moved.Count(value => value);
+            ctx.Info($"BENCH_RESULT tps={overall:F2} lowest_window={lowestTps:F2} moved={moving}/20");
+            ctx.Require(moving >= 15, "at least fifteen autonomous bots travelled during the sample");
+            ctx.Require(lowestTps >= 30, "every five-second window sustained 30 TPS");
+        }
+        finally
+        {
+            server.ProcessorAffinity = originalAffinity;
+            for (int i = 0; i < bots.Length; i++)
+                if (!bots[i].IsDestroyed)
+                    bots[i].IsGodModeEnabled = originalGodMode[i];
+        }
+    }
+}

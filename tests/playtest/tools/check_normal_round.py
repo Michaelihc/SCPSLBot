@@ -23,12 +23,17 @@ parser.add_argument("--harness-config", metavar="FILE", help="replace the genera
 parser.add_argument("--extensions", action="store_true",
     help="also load the test-only SCPSLPluginExtensions.dll (plugin_direload) for reload scenarios")
 parser.add_argument("--map-seed", type=int, help="map seed for a named scenario; the host otherwise fixes one seed")
+parser.add_argument("--benchmark-affinity", type=lambda value: int(value, 0),
+    help="server CPU mask for scpslbot-tick-budget; choose one logical processor on each of four physical cores")
 parser.add_argument("--round-bots", type=int, default=0, help="with --scenario, independent round bots to create and record with round_trace")
 parser.add_argument("--max-bots", type=int, help="with --scenario, override SCPSLBot's max_bot_count")
 parser.add_argument("--auto-run-delay", type=int, default=20, help="seconds before the harness runs a named scenario; a full lobby starts its round sooner than the default")
 parser.add_argument("--reconcile-interval", type=int, help="with --scenario, navigation.reconcile_interval_seconds")
 parser.add_argument("--native-team-queue", help="with --scenario, the native team queue that allocates those bots' roles")
 args = parser.parse_args()
+if args.benchmark_affinity is not None and (args.scenario != "scpslbot-tick-budget"
+        or args.benchmark_affinity <= 0 or args.benchmark_affinity.bit_count() != 4):
+    parser.error("--benchmark-affinity requires scpslbot-tick-budget and a four-processor mask")
 repo = Path(__file__).resolve().parents[3]
 # A worktree outside the metarepo names it explicitly.
 workspace = Path(os.environ["SCPSL_METAREPO"]) if "SCPSL_METAREPO" in os.environ else next(
@@ -102,10 +107,11 @@ if args.scenario:
             management_fixture = Path(args.management_config).resolve()
         files.append(f"configs/8910/BotRoundControl/config.yml={management_fixture}")
     cap_fixture = scenario in {"scpslbot-raised-bot-cap", "scpslbot-clamped-bot-cap", "scpslbot-disabled-bot-cap"}
-    if args.map_seed or args.native_team_queue or cap_fixture:
+    if args.map_seed or args.native_team_queue or cap_fixture or args.benchmark_affinity:
         library_fixture = artifacts / "library.yml"
         library_fixture.write_text("".join([f"map_seed: {args.map_seed}\n" if args.map_seed else "",
             f"native_team_queue: '{args.native_team_queue}'\n" if args.native_team_queue else "",
+            f"benchmark_affinity: {args.benchmark_affinity}\n" if args.benchmark_affinity else "",
             "lock_lobby: true\n" if cap_fixture else ""]), encoding="utf-8")
         files.append(f"configs/8910/SCPSLBot.PlaytestScenarios/config.yml={library_fixture}")
 else:
