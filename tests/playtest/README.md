@@ -176,4 +176,6 @@ python tests/playtest/tools/check_normal_round.py --scenario scpslbot-runtime-na
 python tests/playtest/tools/check_normal_round.py --scenario scpslbot-keycard-routing-survey --management --limit 900
 ```
 
+`scpslbot-runtime-tile-update` adds, moves and removes a collidable static platform. It checks the live navmesh at both positions and verifies that the underlying and distant floors remain walkable.
+
 A successful `nav path` query proves planning only; connector acceptance requires native walks.
