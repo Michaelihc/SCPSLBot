@@ -71,7 +71,8 @@ public sealed class WarmupSssController
             .ClaimBlock(SssIdBlocks.ScpslBotWarmup, "SCPSLBot.Warmup")
             .Header(GlobalText("Warmup controls", "热身控制"))
             .InCategory(SettingsCategory.Gameplay)
-            .Order(-100)
+            // On a warmup server, put the warmup panel before the shared ability keys (order -1000).
+            .Order(-1100)
             .AddDropdownForPlayer(
                 RespawnAsLocalId,
                 BuildRespawnModel,
