@@ -5,12 +5,20 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
 using UnityEngine;
 
 namespace SCPSLBot.PlaytestScenarios.Scenarios;
 
 public sealed class TickBudgetScenario : Scenario
 {
+    // Unity's Mono runtime does not implement Process.ProcessorAffinity on this Windows host.
+    [DllImport("kernel32", SetLastError = true)]
+    private static extern bool GetProcessAffinityMask(IntPtr process, out IntPtr processMask, out IntPtr systemMask);
+
+    [DllImport("kernel32", SetLastError = true)]
+    private static extern bool SetProcessAffinityMask(IntPtr process, IntPtr mask);
+
     public override string Name => "scpslbot-tick-budget";
     public override string Description => "Sustain 30 server ticks per second with twenty autonomous round bots on four cores.";
     public override FidelityRange Supported => FidelityRange.Only(Fidelity.Standard);
@@ -20,10 +28,10 @@ public sealed class TickBudgetScenario : Scenario
     public override IEnumerator<float> Run(ScenarioContext ctx)
     {
         using Process server = Process.GetCurrentProcess();
-        IntPtr originalAffinity = server.ProcessorAffinity;
+        ctx.Require(GetProcessAffinityMask(server.Handle, out var originalAffinity, out _), "read Windows process affinity");
         long mask = ScpslBotPlaytestScenariosPlugin.BenchmarkAffinity;
         ctx.Require(mask > 0 && Convert.ToString(mask, 2).Count(bit => bit == '1') == 4
-            && (originalAffinity.ToInt64() & mask) == mask, "fixture selected four available processors");
+            && (originalAffinity.ToInt64() & mask) == mask, $"fixture mask 0x{mask:X} selects four available processors (0x{originalAffinity.ToInt64():X})");
         yield return ctx.WaitUntil(() => NormalRoundWorld.Bots().Length == 20, 20f, "twenty native round bots exist");
         yield return ctx.EnsureRoundStarted();
         Player[] bots = NormalRoundWorld.Bots();
@@ -31,9 +39,9 @@ public sealed class TickBudgetScenario : Scenario
         bool[] originalGodMode = bots.Select(bot => bot.IsGodModeEnabled).ToArray();
         try
         {
-            server.ProcessorAffinity = new IntPtr(mask);
-            server.Refresh();
-            ctx.Require(server.ProcessorAffinity.ToInt64() == mask, $"dedicated server affinity is 0x{mask:X}");
+            ctx.Require(SetProcessAffinityMask(server.Handle, new IntPtr(mask))
+                && GetProcessAffinityMask(server.Handle, out var actual, out _) && actual.ToInt64() == mask,
+                $"dedicated server affinity is 0x{mask:X}");
             ctx.Arrange("keep twenty autonomous opponents alive throughout the measurement", () =>
             {
                 foreach (var bot in bots)
@@ -74,7 +82,7 @@ public sealed class TickBudgetScenario : Scenario
         }
         finally
         {
-            server.ProcessorAffinity = originalAffinity;
+            ctx.Require(SetProcessAffinityMask(server.Handle, originalAffinity), "restore server affinity");
             for (int i = 0; i < bots.Length; i++)
                 if (!bots[i].IsDestroyed)
                     bots[i].IsGodModeEnabled = originalGodMode[i];
