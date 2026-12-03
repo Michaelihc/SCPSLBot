@@ -52,11 +52,11 @@ public class TickBudgetScenario : Scenario
         int originalWorkers = JobsUtility.JobWorkerCount;
         try
         {
+            using var cpuBudget = BenchmarkCpuBudget.Apply(server, mask, ScpslBotPlaytestScenariosPlugin.BenchmarkCpuRate);
             ctx.Require(SetProcessAffinityMask(server.Handle, new IntPtr(mask))
                 && GetProcessAffinityMask(server.Handle, out var actual, out _) && actual.ToInt64() == mask,
                 $"dedicated server affinity is 0x{mask:X}");
             JobsUtility.JobWorkerCount = Math.Min(originalWorkers, 3);
-            using var cpuBudget = BenchmarkCpuBudget.Apply(server, ScpslBotPlaytestScenariosPlugin.BenchmarkCpuRate);
             ctx.Arrange("keep all autonomous opponents alive throughout the measurement", () =>
             {
                 foreach (var bot in bots)
@@ -80,9 +80,11 @@ public class TickBudgetScenario : Scenario
                 double cpuMs = (server.TotalProcessorTime - cpu).TotalMilliseconds;
                 double tps = ticks / seconds;
                 lowestTps = Math.Min(lowestTps, tps);
-                ctx.Require(GetProcessAffinityMask(server.Handle, out actual, out _) && actual.ToInt64() == mask
-                    && (cpuBudget == null || cpuBudget.IsEnforced(server))
-                    && bots.All(bot => bot.IsAlive), $"four processors, configured CPU budget and {expected} live bots throughout the sample");
+                bool validMask = GetProcessAffinityMask(server.Handle, out actual, out _) && actual.ToInt64() == mask;
+                bool validBudget = cpuBudget.IsEnforced(server);
+                int alive = bots.Count(bot => bot.IsAlive);
+                ctx.Require(validMask && validBudget && alive == expected,
+                    $"window {window + 1} affinity=0x{actual.ToInt64():X}/0x{mask:X} job_enforced={validBudget} alive={alive}/{expected}");
                 for (int i = 0; i < bots.Length; i++)
                 {
                     var position = bots[i].Position;
