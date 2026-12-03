@@ -28,6 +28,10 @@ internal sealed class StatsBotsCommand : ICommand
             response = "Missing permission: " + plugin.Config.AdminPermission;
             return false;
         }
+        if (arguments.Count == 1 && string.Equals(arguments.At(0), "top", StringComparison.OrdinalIgnoreCase))
+            return runtime.SeasonTop(null, out response);
+        if (arguments.Count == 2 && string.Equals(arguments.At(0), "rank", StringComparison.OrdinalIgnoreCase))
+            return runtime.SeasonRank(arguments.At(1), null, out response);
         if (arguments.Count < 2)
         {
             response = "Usage: statsbots status <fullUserId> | grant <fullUserId> <titleId> | revoke <fullUserId> <titleId>";

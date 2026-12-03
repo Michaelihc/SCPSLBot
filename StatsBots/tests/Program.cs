@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Threading;
 using StatsBots.Config;
 using StatsBots.Core;
@@ -19,8 +21,58 @@ internal static class Program
         Run("tip rotation has no immediate repeats", TipCadence);
         Run("provider loading/failure never becomes a fake zero", ProviderFailure);
         Run("skill decay, combat-only sampling and rating", Skill);
-        Console.WriteLine($"StatsBots pure tests: {_passed}/8 passed");
+        Run("season placement, curve, ties, persistence and archive", Season);
+        Console.WriteLine($"StatsBots pure tests: {_passed}/9 passed");
         return 0;
+    }
+
+    private static void Season()
+    {
+        var raw = new[] { 0, 60, 225, 247, 315, 425, 490, 545, 590, 756, 1000 };
+        var displayed = new[] { 0, 325, 800, 873, 1100, 1400, 1750, 2050, 2450, 2915, 3600 };
+        for (int i = 0; i < raw.Length; i++) Equal(displayed[i], SeasonCurve.Display(raw[i]));
+        for (int i = 1; i <= 1000; i++) True(SeasonCurve.Display(i) > SeasonCurve.Display(i - 1));
+        var minimum = new SkillSample(10, 5, 25, 100, 90);
+        True(SeasonCurve.Evaluate(minimum).Ranked);
+        False(SeasonCurve.Evaluate(minimum with { Shots = 99.999 }).Ranked);
+        False(SeasonCurve.Evaluate(minimum with { Deaths = 4.999 }).Ranked);
+
+        string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        try
+        {
+            const long start = 1796256000;
+            var ladder = new SeasonLadder(directory, 1, start);
+            var sample = new SkillSample(45, 25, 60, 190, 400);
+            ladder.Record("a@steam", "First", sample, start);
+            ladder.Record("c@steam", "Second", sample, start);
+            ladder.Record("b@steam", "Third", minimum, start);
+            ladder.Record("d@steam", "Unplaced", minimum with { Shots = 80 }, start);
+            var rows = ladder.Standings(start);
+            Equal(3, rows.Count);
+            Equal(1, rows[1].Place);
+            Equal(3, rows[2].Place);
+            Equal("a@steam", rows[0].UserId);
+            ladder.Save();
+            var resumed = new SeasonLadder(directory, 1, start);
+            Equal(sample, resumed.Sample("c@steam", start));
+            Equal(2, resumed.Standings(start + 60).Count);
+            Equal(0, resumed.Standings(start + 7 * 86400).Count);
+            resumed.Forget("c@steam");
+            resumed.Save();
+            var next = new SeasonLadder(directory, 2, start + 60);
+            string archive = Path.Combine(directory, "season-1.json");
+            string closed = File.ReadAllText(archive);
+            True(closed.Contains("First") && !closed.Contains("Second") && !closed.Contains("Third"));
+            Equal(0, next.Standings(start + 60).Count);
+            Equal(default(SkillSample), next.Sample("a@steam", start + 60));
+            next.Record("a@steam", "First", minimum, start + 62);
+            next.Save();
+            Equal(closed, File.ReadAllText(archive));
+            try { new SeasonLadder(directory, 1, start + 63); }
+            catch (InvalidDataException) { return; }
+            throw new InvalidOperationException("Closed season reopened.");
+        }
+        finally { Directory.Delete(directory, true); }
     }
 
     private static void Identity()

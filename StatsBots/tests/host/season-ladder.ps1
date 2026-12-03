@@ -1,0 +1,54 @@
+param($Context)
+# Start with a prepared season record for client 1 at 99 shots and more than 15 events.
+$ErrorActionPreference = 'Stop'
+$uid = '76561190000000001@steam'
+$me = $Context.Actor.id
+$null = Start-LabRound -Role NtfPrivate -God
+$null = Invoke-LabServer "/statsbots rank $uid" -Expect 'Placement.*shots 9[0-9]/100'
+$null = Invoke-LabServer '/statsbots top' -Expect 'No placed players'
+$null = Invoke-LabSetup '.warmuprank'
+$null = Invoke-LabInput @{frames=30;inputFrames=2;keys=@(96)}
+Invoke-LabScreenshot -Name placement | Out-Null
+$null = Invoke-LabInput @{frames=30;inputFrames=2;keys=@(96)}
+
+function Target {
+    $spawn = (Invoke-LabServer '/bot_add' -Expect 'player_id=\d+') -join ' '
+    $id = [int][regex]::Match($spawn, 'player_id=(\d+)').Groups[1].Value
+    $null = Invoke-LabServer "/forcerole $id ClassD"
+    Start-Sleep -Seconds 2
+    $null = Invoke-LabServer "/effect Ensnared 1 120 $id" -Expect "affected 1"
+    $null = Move-LabActor -Door GATE_A -ActorId $id
+    return $id
+}
+
+$null = Move-LabActor -Door GATE_A
+$id = Target
+$actor = @(Observe | Where-Object id -eq $me)[0]
+$gun = @($actor.items | Where-Object { "$_" -like 'Gun*' })[0]
+if (!$gun) { throw 'Expected a native firearm in the NTF inventory' }
+$null = Select-LabItem -Type "$gun"
+$null = Invoke-LabInput @{frames=75;inputFrames=32;keys=@(115)}
+$null = Invoke-LabSetup 'record-start season-placement'
+try {
+    for ($attempt = 0; $attempt -lt 4; $attempt++) {
+        $target = @(Observe -Hitboxes | Where-Object id -eq $id)[0]
+        if (!$target -or $target.role -eq 'Spectator') { $id = Target }
+        $null = Set-LabAim -TargetActorId $id -StandOff 3
+        $null = Invoke-LabInput @{frames=65;inputFrames=28;keys=@(323)}
+        if (((Invoke-LabServer "/statsbots rank $uid") -join ' ') -match 'season 1 · (Bronze|Silver|Gold|Platinum|Diamond|Master) \d+') { break }
+    }
+    $null = Invoke-LabServer "/statsbots rank $uid" -Expect 'season 1 · (Bronze|Silver|Gold|Platinum|Diamond|Master) \d+'
+    $deadline = [datetime]::UtcNow.AddSeconds(40)
+    do {
+        $rows = (Invoke-LabServer '/statsbots top') -join ' '
+        if ($rows -match '#1  .+ ·  (Bronze|Silver|Gold|Platinum|Diamond|Master) \d+') { break }
+        Start-Sleep -Seconds 1
+    } while ([datetime]::UtcNow -lt $deadline)
+    if ($rows -notmatch '#1  ') { throw "No placed player appeared after the flush. $rows" }
+    $null = Invoke-LabSetup '.warmuprank'
+    $null = Invoke-LabSetup '.warmuptop'
+    $null = Invoke-LabInput @{frames=45;inputFrames=2;keys=@(96)}
+    Invoke-LabScreenshot -Name standings | Out-Null
+} finally {
+    Complete-LabRecordings
+}

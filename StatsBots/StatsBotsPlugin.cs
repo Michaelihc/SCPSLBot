@@ -1,4 +1,7 @@
 using System;
+using System.IO;
+using LabApi.Loader;
+using StatsBots.Core;
 using LabApi.Features;
 using LabApi.Features.Console;
 using LabApi.Loader.Features.Plugins;
@@ -61,7 +64,20 @@ public sealed class StatsBotsPlugin : Plugin<StatsBotsConfig>
             hints = HintDisplayProviderFactory.Create(Config.HintDisplay);
             hints.Enable();
 
-            runtime = new StatsBotsRuntime(Config, stats, bots, hints, text, preferences);
+            SeasonLadder? season = null;
+            if (Config.SkillRating.Enabled)
+            {
+                try
+                {
+                    season = new SeasonLadder(Path.Combine(this.GetConfigDirectory().FullName, "seasons"),
+                        Config.SkillRating.SeasonNumber, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error("[StatsBots] Season standings unavailable: " + ex.GetBaseException().Message);
+                }
+            }
+            runtime = new StatsBotsRuntime(Config, stats, bots, hints, text, preferences, season);
             sss = new ServerKeybindsAdapter(Config, runtime, text, preferences);
             runtime.SetSss(sss);
             runtime.Enable();
