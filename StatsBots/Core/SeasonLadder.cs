@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
+using System.Threading.Tasks;
 using StatsBots.Config;
 
 namespace StatsBots.Core;
@@ -84,6 +85,7 @@ internal sealed class SeasonLadder
     private readonly string _path;
     private SeasonData _data;
     private bool _dirty;
+    private Task? _writer;
     private SeasonStanding[]? _standings;
     private long _standingsAt;
     public int Number => _data.Number;
@@ -120,11 +122,8 @@ internal sealed class SeasonLadder
 
     public void Record(string id, string name, SkillSample delta, long now)
     {
-        if (!_data.Players.TryGetValue(id, out SeasonEntry? player))
-            _data.Players.Add(id, player = new SeasonEntry());
-        player.Sample = player.At(now).Add(delta);
-        player.Updated = now;
-        player.Name = name;
+        // Replace entries so a writer can serialize its own dictionary snapshot off the game thread.
+        _data.Players[id] = new SeasonEntry { Name = name, Updated = now, Sample = Sample(id, now).Add(delta) };
         _dirty = true;
         _standings = null;
     }
@@ -152,15 +151,31 @@ internal sealed class SeasonLadder
         return _standings = rows.ToArray();
     }
 
-    public void Save()
+    public void Save(bool wait = true)
     {
+        if (_writer != null)
+        {
+            if (!wait && !_writer.IsCompleted) return;
+            try { _writer.GetAwaiter().GetResult(); }
+            catch
+            {
+                _dirty = true;
+                if (!wait) throw; // Report the failed write. The next flush retries the latest state.
+            }
+            finally { _writer = null; }
+        }
         if (!_dirty) return;
-        WriteAtomic(_path, _data);
+        if (wait) WriteAtomic(_path, _data);
+        else
+        {
+            var snapshot = new SeasonData { Number = Number, Players = new Dictionary<string, SeasonEntry>(_data.Players) };
+            _writer = Task.Run(() => WriteAtomic(_path, snapshot));
+        }
         _dirty = false;
     }
 
     private static DataContractJsonSerializer Serializer(Type type)
-        => new(type, new DataContractJsonSerializerSettings { UseSimpleDictionaryFormat = true });
+        => new(type, new DataContractJsonSerializerSettings { UseSimpleDictionaryFormat = true, MaxItemsInObjectGraph = int.MaxValue });
 
     private static void WriteAtomic(string path, object value)
     {

@@ -45,6 +45,7 @@ internal static class Program
             var sample = new SkillSample(45, 25, 60, 190, 400);
             ladder.Record("a@steam", "First", sample, start);
             ladder.Record("c@steam", "Second", sample, start);
+            ladder.Save(wait: false);
             ladder.Record("b@steam", "Third", minimum, start);
             ladder.Record("d@steam", "Unplaced", minimum with { Shots = 80 }, start);
             var rows = ladder.Standings(start);
@@ -55,6 +56,7 @@ internal static class Program
             ladder.Save();
             var resumed = new SeasonLadder(directory, 1, start);
             Equal(sample, resumed.Sample("c@steam", start));
+            Equal(minimum, resumed.Sample("b@steam", start));
             Equal(2, resumed.Standings(start + 60).Count);
             Equal(0, resumed.Standings(start + 7 * 86400).Count);
             resumed.Forget("c@steam");

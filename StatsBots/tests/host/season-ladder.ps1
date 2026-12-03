@@ -1,5 +1,12 @@
-param($Context)
-# Start with a prepared season record for client 1 at 99 shots and more than 15 events.
+param($Context, [string]$PrepareSeed)
+# Package this generated fixture at configs/8910/StatsBots/seasons/current.json.
+if ($PrepareSeed) {
+    $record = @{Name='Lab player'; Updated=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+        Sample=@{Shots=99; Hits=40; Kills=36; Deaths=20; CombatSeconds=240}}
+    @{Number=1; Players=@{'76561190000000001@steam'=$record}} |
+        ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $PrepareSeed -Encoding utf8NoBOM
+    return
+}
 $ErrorActionPreference = 'Stop'
 $uid = '76561190000000001@steam'
 $me = $Context.Actor.id
@@ -46,6 +53,8 @@ try {
     } while ([datetime]::UtcNow -lt $deadline)
     if ($rows -notmatch '#1  ') { throw "No placed player appeared after the flush. $rows" }
     $null = Invoke-LabSetup '.warmuprank'
+    $null = Invoke-LabInput @{frames=40}
+    Invoke-LabScreenshot -Name rated-hud | Out-Null
     $null = Invoke-LabSetup '.warmuptop'
     $null = Invoke-LabInput @{frames=45;inputFrames=2;keys=@(96)}
     Invoke-LabScreenshot -Name standings | Out-Null

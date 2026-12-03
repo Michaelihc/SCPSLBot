@@ -57,7 +57,7 @@ internal sealed class SkillTracker
         PlayerEvents.Hurt -= OnHurt;
         foreach (Session session in _sessions.Values.ToArray()) Flush(session);
         _sessions.Clear();
-        SaveSeason();
+        SaveSeason(wait: true);
     }
 
     /// <summary>Called by the runtime after its duplicate filter accepted a real-player → managed-bot kill.</summary>
@@ -111,9 +111,9 @@ internal sealed class SkillTracker
             ? sample.Add(s.Sampler.Pending) : sample;
     }
 
-    private void SaveSeason()
+    private void SaveSeason(bool wait = false)
     {
-        try { Season?.Save(); }
+        try { Season?.Save(wait); }
         catch (Exception ex) { Logger.Error("[StatsBots] Season save failed: " + ex.GetBaseException().Message); }
     }
 
