@@ -2,6 +2,8 @@ using Interactables.Interobjects.DoorUtils;
 using PlayerRoles.FirstPersonControl;
 using SCPSLBot.AI.FirstPersonControl.Perception;
 using SCPSLBot.AI.FirstPersonControl.Perception.Senses;
+using SCPSLBot.AI.FirstPersonControl.Brain;
+using PlayerRoles;
 using SCPSLBot.Components;
 using System;
 using System.Collections.Generic;
@@ -41,10 +43,16 @@ namespace SCPSLBot.AI.FirstPersonControl
                 Senses.Add(new GlassSightSense(fpcBotPlayer));
                 Senses.Add(new LockersWithinSightSense(fpcBotPlayer));
                 Senses.Add(new SpatialSense(fpcBotPlayer));
-                Senses.Add(new RoomSightSense(fpcBotPlayer));
+                roomSense = new RoomSightSense(fpcBotPlayer);
+                Senses.Add(roomSense);
                 Senses.Add(new InteractablesWithinSightSense(fpcBotPlayer));
 
-                jobHandlesBuffer = new NativeArray<JobHandle>(Senses.Count, Allocator.Persistent);
+                foreach (var sense in Senses)
+                {
+                    if (sense is IColliderSense colliderSense)
+                        colliderSenses.Add(colliderSense);
+                }
+                jobHandlesBuffer = new NativeArray<JobHandle>(colliderSenses.Count, Allocator.Persistent);
             }
             catch
             {
@@ -53,154 +61,106 @@ namespace SCPSLBot.AI.FirstPersonControl
             }
         }
 
-        public void AddTriggerHandlers(PerceptionComponent perceptionComponent)
+        private readonly List<IColliderSense> colliderSenses = new(5);
+        private readonly RoomSightSense roomSense;
+        private SphereCollider trigger;
+
+        public void Attach(PerceptionComponent component, SphereCollider sensingTrigger, RoleTypeId role)
         {
-            if (isDisposed)
-            {
+            perceptionComponent = component;
+            trigger = sensingTrigger;
+            int layers = 0;
+            foreach (var sense in colliderSenses)
+                layers |= sense.CandidateLayers;
+            // PhysX need only create pairs for layers which can feed a sight sense.
+            trigger.excludeLayers = ~layers;
+            component.TriggerEnter += OnTriggerEnter;
+            component.TriggerExit += OnTriggerExit;
+            SetRole(role);
+        }
+
+        public void SetRole(RoleTypeId role)
+        {
+            if (trigger == null)
                 return;
-            }
 
-            RemoveTriggerHandlers();
-            this.perceptionComponent = perceptionComponent;
-            perceptionComponent.TriggerEnter += OnTriggerEnter;
-            perceptionComponent.TriggerExit += OnTriggerExit;
+            bool active = ObjectiveBehavior.AppliesTo(role);
+            if (trigger.enabled == active)
+                return;
+
+            trigger.enabled = active;
+            // Disabling a collider does not deliver exit callbacks. The next objective life
+            // must start with a fresh overlap set when the trigger is enabled again.
+            if (!active)
+            {
+                foreach (var sense in colliderSenses)
+                    sense.ClearCandidates();
+            }
         }
 
-        public void OnTriggerEnter(Collider other)
+        private void OnTriggerEnter(Collider other)
         {
-            foreach (var sense in Senses)
+            if (!trigger.enabled || other == null)
+                return;
+
+            int layer = 1 << other.gameObject.layer;
+            foreach (var sense in colliderSenses)
             {
-                sense.ProcessEnter(other);
+                if ((sense.CandidateLayers & layer) != 0)
+                    sense.ProcessEnter(other);
             }
         }
 
-        public void OnTriggerExit(Collider other)
+        private void OnTriggerExit(Collider other)
         {
-            foreach (var sense in Senses)
-            {
+            // Layers may have changed since enter. Remove by identity from every owner.
+            foreach (var sense in colliderSenses)
                 sense.ProcessExit(other);
-            }
         }
 
-        private readonly List<IEnumerator<JobHandle>> processSensesEnumerators = new(8);
-        private readonly List<ISense> activeSenses = new(8);
-        private readonly HashSet<Type> sharedSenseTypes = new() { typeof(RoomSightSense) };
-
-        /// <summary>
-        /// Keeps <typeparamref name="TSense"/> sensing for roles without the GOAP objective too.
-        /// By default those roles only sense their room: the other senses exist to feed objective
-        /// beliefs, whose upkeep (sight jobs, per-belief handlers at 10 Hz) is wasted on them.
-        /// </summary>
-        public void KeepSensingForAllRoles<TSense>() where TSense : ISense
-        {
-            sharedSenseTypes.Add(typeof(TSense));
-        }
-
-        /// <param name="maintainObjectiveBeliefs">
-        /// False for roles that never run the objective: only shared senses run, and the room
-        /// sense stops raising the events that maintain objective beliefs.
-        /// </param>
-        public IEnumerator<JobHandle> Update(bool maintainObjectiveBeliefs = true)
+        public IEnumerator<JobHandle> Update(bool maintainObjectiveBeliefs)
         {
             if (isDisposed)
+                yield break;
+
+            roomSense.RaiseEvents = maintainObjectiveBeliefs;
+            if (!maintainObjectiveBeliefs)
             {
+                roomSense.ProcessSensedItems();
                 yield break;
             }
 
-            var jobHandlesCount = 0;
+            int count = 0;
             try
             {
-                activeSenses.Clear();
-                foreach (var sense in Senses)
+                foreach (var sense in colliderSenses)
                 {
-                    if (maintainObjectiveBeliefs || sharedSenseTypes.Contains(sense.GetType()))
-                    {
-                        activeSenses.Add(sense);
-                    }
-
-                    if (sense is RoomSightSense roomSense)
-                    {
-                        roomSense.RaiseEvents = maintainObjectiveBeliefs;
-                    }
+                    var job = sense.ScheduleSight();
+                    if (job.HasValue)
+                        jobHandlesBuffer[count++] = job.Value;
                 }
 
-                var sensesCount = activeSenses.Count;
-
-                processSensesEnumerators.Clear();
-                foreach (var sense in activeSenses)
+                if (count > 0)
                 {
-                    processSensesEnumerators.Add(sense.ProcessSensibility());
+                    yield return JobHandle.CombineDependencies(jobHandlesBuffer.GetSubArray(0, count));
+                    count = 0;
                 }
 
-                var completedCount = 0;
-                while (completedCount < sensesCount)
-                {
-                    completedCount = 0;
-                    jobHandlesCount = 0;
-                    for (int i = 0; i < sensesCount; i++)
-                    {
-                        var processSenses = processSensesEnumerators[i];
-                        if (processSenses.MoveNext())
-                        {
-                            jobHandlesBuffer[jobHandlesCount] = processSenses.Current;
-                            jobHandlesCount++;
-                        }
-                        else
-                        {
-                            completedCount++;
-                        }
-                    }
+                if (isDisposed)
+                    yield break;
 
-                    if (jobHandlesCount > 0)
-                    {
-                        var jobHandles = jobHandlesBuffer.GetSubArray(0, jobHandlesCount);
-                        yield return JobHandle.CombineDependencies(jobHandles);
-                        jobHandlesCount = 0;
-                    }
-                }
-
-                Profiler.BeginSample($"{nameof(FpcBotPerception)}.ProcessSensedItems");
-                try
-                {
-                    foreach (var sense in activeSenses)
-                    {
-                        sense.ProcessSensedItems();
-                    }
-                }
-                finally
-                {
-                    Profiler.EndSample();
-                }
+                // Publish all results before belief callbacks inspect other senses.
+                foreach (var sense in colliderSenses)
+                    sense.ReadSightResults();
+                for (int i = 0; i < Senses.Count; i++)
+                    Senses[i].ProcessSensedItems();
             }
             finally
             {
-                if (jobHandlesCount > 0)
-                {
-                    try
-                    {
-                        var outstandingJobs = jobHandlesBuffer.GetSubArray(0, jobHandlesCount);
-                        JobHandle.CompleteAll(outstandingJobs);
-                    }
-                    catch (Exception exception)
-                    {
-                        Debug.LogException(exception);
-                    }
-                }
-
-                foreach (var processSense in processSensesEnumerators)
-                {
-                    try
-                    {
-                        processSense.Dispose();
-                    }
-                    catch (Exception exception)
-                    {
-                        Debug.LogException(exception);
-                    }
-                }
-
-                processSensesEnumerators.Clear();
-                activeSenses.Clear();
+                // Scheduling may have failed after other senses submitted work. Dispose()
+                // independently joins each owned job if the bot was torn down mid-frame.
+                if (count > 0 && !isDisposed)
+                    JobHandle.CompleteAll(jobHandlesBuffer.GetSubArray(0, count));
             }
         }
 
@@ -232,19 +192,6 @@ namespace SCPSLBot.AI.FirstPersonControl
             isDisposed = true;
             RemoveTriggerHandlers();
 
-            foreach (var processSense in processSensesEnumerators)
-            {
-                try
-                {
-                    (processSense as IDisposable)?.Dispose();
-                }
-                catch (Exception exception)
-                {
-                    Debug.LogException(exception);
-                }
-            }
-
-            processSensesEnumerators.Clear();
             foreach (var sense in Senses)
             {
                 try
@@ -257,6 +204,7 @@ namespace SCPSLBot.AI.FirstPersonControl
                 }
             }
 
+            colliderSenses.Clear();
             Senses.Clear();
             Layers.Clear();
             if (jobHandlesBuffer.IsCreated)
@@ -275,6 +223,7 @@ namespace SCPSLBot.AI.FirstPersonControl
             perceptionComponent.TriggerEnter -= OnTriggerEnter;
             perceptionComponent.TriggerExit -= OnTriggerExit;
             perceptionComponent = null;
+            trigger = null;
         }
 
         private NativeArray<JobHandle> jobHandlesBuffer;

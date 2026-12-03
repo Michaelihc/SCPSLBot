@@ -108,6 +108,7 @@ namespace SCPSLBot.AI
                 return;
             }
 
+            FpcPlayer.Perception.SetRole(newRole?.RoleTypeId ?? RoleTypeId.None);
             if (newRole is FpcStandardRoleBase fpcRole)
             {
                 FpcPlayer.FpcRole = fpcRole;
@@ -122,7 +123,7 @@ namespace SCPSLBot.AI
 
             if (BotLog.Verbose)
             {
-                Debug.Log($"Bot got new role assigned. Role Id: {newRole.RoleTypeId}");
+                Debug.Log($"Bot got new role assigned. Role Id: {newRole?.RoleTypeId}");
                 Debug.Log($"Type of role: {newRole.GetType()}");
             }
         }

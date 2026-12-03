@@ -33,9 +33,9 @@ namespace SCPSLBot.AI.FirstPersonControl.Perception.Senses
             }
         }
 
-        protected override void RemoveColliderDatas(Collider triggeringCollider, Locker locker)
+        public override void ProcessExit(Collider triggeringCollider)
         {
-            if (locker != null && TryGetColliders(triggeringCollider, locker, out var colliders))
+            if (triggeringCollider != null && GetComponent(triggeringCollider) is Locker locker && TryGetColliders(triggeringCollider, locker, out var colliders))
             {
                 foreach (var collider in colliders)
                 {

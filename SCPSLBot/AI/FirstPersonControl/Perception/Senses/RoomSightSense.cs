@@ -3,7 +3,6 @@ using SCPSLBot.AI.FirstPersonControl.Perception.Senses.Sight;
 using SCPSLBot.Navigation;
 using System;
 using System.Collections.Generic;
-using Unity.Jobs;
 using UnityEngine;
 
 namespace SCPSLBot.AI.FirstPersonControl.Perception.Senses
@@ -131,17 +130,5 @@ namespace SCPSLBot.AI.FirstPersonControl.Perception.Senses
             entriesVersion++;
         }
 
-        public void ProcessEnter(Collider other)
-        {
-        }
-
-        public void ProcessExit(Collider other)
-        {
-        }
-
-        public IEnumerator<JobHandle> ProcessSensibility()
-        {
-            yield break;
-        }
     }
 }

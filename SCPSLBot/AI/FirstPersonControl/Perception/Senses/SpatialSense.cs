@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using Unity.Jobs;
 using UnityEngine;
 
 namespace SCPSLBot.AI.FirstPersonControl.Perception.Senses
@@ -20,18 +19,6 @@ namespace SCPSLBot.AI.FirstPersonControl.Perception.Senses
             OnSensedPlayerPosition?.Invoke(playerPosition);
         }
 
-        public void ProcessEnter(Collider other)
-        {
-        }
-
-        public void ProcessExit(Collider other)
-        {
-        }
-
-        public IEnumerator<JobHandle> ProcessSensibility()
-        {
-            yield break;
-        }
 
         private readonly FpcBotPlayer _botPlayer;
     }

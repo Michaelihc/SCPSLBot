@@ -14,7 +14,6 @@ using SCPSLBot.AI.FirstPersonControl.Mind;
 using SCPSLBot.AI.FirstPersonControl.Movement;
 using SCPSLBot.AI.FirstPersonControl.Perception.Senses;
 using SCPSLBot.AI.FirstPersonControl.Perception.Senses.Sight;
-using SCPSLBot.Components;
 using SCPSLBot.Navigation;
 using SCPSLBot.Presentation;
 using System;
@@ -36,7 +35,6 @@ namespace SCPSLBot.AI.FirstPersonControl
 
         public BotHub BotHub { get; }
         public FpcBotPerception Perception { get; }
-        public PerceptionComponent PerceptionComponent { get; private set; }
         public FpcMindRunner MindRunner { get; }
 
         public FpcBotCombat Combat { get; }
@@ -172,7 +170,10 @@ namespace SCPSLBot.AI.FirstPersonControl
 
             if (Time.time >= nextPerceptionUpdateTime)
             {
-                nextPerceptionUpdateTime = Time.time + PerceptionIntervalSeconds;
+                // Preserve each bot's phase through long frames and simultaneous wave spawns.
+                var phase = (BotHub.PlayerHub.PlayerId % 10) * 0.01f;
+                nextPerceptionUpdateTime = (Mathf.Floor((Time.time - phase) / PerceptionIntervalSeconds) + 1f)
+                    * PerceptionIntervalSeconds + phase;
                 var maintainObjectiveBeliefs = ObjectiveBehavior.AppliesTo(BotHub.PlayerHub.roleManager.CurrentRole.RoleTypeId);
                 using (var updatePerceptionHandles = Perception.Update(maintainObjectiveBeliefs))
                 {
@@ -215,9 +216,6 @@ namespace SCPSLBot.AI.FirstPersonControl
             }
 
             if (BotLog.Verbose) Debug.Log($"Bot got FPC role assigned.");
-
-            PerceptionComponent = BotHub.PlayerHub.GetComponentInChildren<PerceptionComponent>();
-            PerceptionComponent.enabled = true;
 
             nextPerceptionUpdateTime = Time.time;
             MindRunner.EvaluateGoalsToActions();
@@ -510,7 +508,6 @@ namespace SCPSLBot.AI.FirstPersonControl
 
             spectatorsCache.Clear();
             ItemLease.Reset();
-            PerceptionComponent = null;
         }
 
         private bool isDisposed;

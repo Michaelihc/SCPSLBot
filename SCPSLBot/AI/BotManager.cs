@@ -194,11 +194,12 @@ namespace SCPSLBot.AI
                 sensing.transform.parent = player.transform;
 
                 var perceptionComponent = sensing.AddComponent<PerceptionComponent>();
-                botHub.FpcPlayer.Perception.AddTriggerHandlers(perceptionComponent);
 
                 var sensingTrigger = sensing.AddComponent<SphereCollider>();
                 sensingTrigger.isTrigger = true;
                 sensingTrigger.radius = 32f;
+                botHub.FpcPlayer.Perception.Attach(perceptionComponent, sensingTrigger,
+                    referenceHub.roleManager.CurrentRole.RoleTypeId);
 
                 var sensingRigid = sensing.AddComponent<Rigidbody>();
                 sensingRigid.isKinematic = true;
@@ -311,6 +312,7 @@ namespace SCPSLBot.AI
         public IEnumerator<float> RunPlayerUpdates()
         {
             var playersUpdates = new List<IEnumerator<JobHandle>>();
+            var botsSnapshot = new List<BotHub>();
 
             while (initialized)
             {
@@ -319,8 +321,8 @@ namespace SCPSLBot.AI
                 try
                 {
                     SightSense.RetryPendingDisposals();
-                    var botsSnapshot = BotPlayers.Values.ToArray();
-                    var playersCount = botsSnapshot.Length;
+                    botsSnapshot.AddRange(BotPlayers.Values);
+                    var playersCount = botsSnapshot.Count;
                     foreach (var botHub in botsSnapshot)
                     {
                         playersUpdates.Add(botHub.Update());
@@ -376,6 +378,7 @@ namespace SCPSLBot.AI
                     }
 
                     playersUpdates.Clear();
+                    botsSnapshot.Clear();
                 }
 
                 yield return Timing.WaitForOneFrame;
