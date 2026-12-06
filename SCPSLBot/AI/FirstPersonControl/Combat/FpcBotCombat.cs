@@ -527,9 +527,51 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
                 return false;
             }
 
+            if (!HasSafeJumpLanding())
+            {
+                return false;
+            }
+
             module.Motor.JumpController.ForceJump(module.JumpSpeed);
             botPlayer.Look.NotifyJumpTakeoff();
             return true;
+        }
+
+        private bool HasSafeJumpLanding()
+        {
+            // Prevent jumping over waist-high catwalk railings (e.g., HCZ armory / test room pits).
+            // Probe above railing height (~1.7 m above floor): if not blocked by a full wall,
+            // verify solid landing ground exists within 1.3 m below floor level.
+            var headOrigin = botPlayer.PlayerPosition + Vector3.up * 0.7f;
+            var mask = FpcStateProcessor.Mask & ~StrafeWallExcludedLayers;
+
+            var localMove = botPlayer.Move.DesiredLocalDirection;
+            var worldMove = botPlayer.FpcRole.FpcModule.transform.TransformDirection(localMove);
+            worldMove.y = 0f;
+            if (worldMove.sqrMagnitude > 0.01f)
+            {
+                var moveDir = worldMove.normalized;
+                if (!HasFloorOrWallInDirection(headOrigin, moveDir, 1.35f, mask)
+                    || !HasFloorOrWallInDirection(headOrigin, moveDir, 2.25f, mask))
+                {
+                    return false;
+                }
+            }
+
+            return HasFloorOrWallInDirection(headOrigin, Vector3.forward, 1.4f, mask)
+                && HasFloorOrWallInDirection(headOrigin, Vector3.back, 1.4f, mask)
+                && HasFloorOrWallInDirection(headOrigin, Vector3.right, 1.4f, mask)
+                && HasFloorOrWallInDirection(headOrigin, Vector3.left, 1.4f, mask);
+        }
+
+        private static bool HasFloorOrWallInDirection(Vector3 headOrigin, Vector3 dir, float distance, int mask)
+        {
+            if (Physics.Raycast(headOrigin, dir, distance, mask, QueryTriggerInteraction.Ignore))
+            {
+                return true;
+            }
+
+            return Physics.Raycast(headOrigin + dir * distance, Vector3.down, 3.0f, mask, QueryTriggerInteraction.Ignore);
         }
 
         private void ProbeSideWalls(Vector3 targetPosition, out bool rightBlocked, out bool leftBlocked)
