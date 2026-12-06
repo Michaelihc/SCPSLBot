@@ -21,6 +21,10 @@
     <Compile Include="..\SCPSLBot\Infrastructure\ManagedReferenceComparer.cs" Link="Infrastructure\ManagedReferenceComparer.cs" />
     <Compile Include="..\SCPSLBot\AI\FirstPersonControl\Combat\HumanWeaponReloadPolicy.cs"
              Link="CombatPolicy\HumanWeaponReloadPolicy.cs" />
+    <Compile Include="..\SCPSLBot\AI\FirstPersonControl\Combat\HumanCombatMovementPolicy.cs"
+             Link="CombatPolicy\HumanCombatMovementPolicy.cs" />
+    <Compile Include="..\SCPSLBot\AI\FirstPersonControl\Rotation\HumanAimPolicy.cs"
+             Link="RotationPolicy\HumanAimPolicy.cs" />
     <Compile Include="..\SCPSLBot\AI\FirstPersonControl\Movement\StuckRecoveryPolicy.cs"
              Link="MovementPolicy\StuckRecoveryPolicy.cs" />
     <Compile Include="..\SCPSLBot\Navigation\Policy\*.cs"

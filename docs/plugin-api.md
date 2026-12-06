@@ -80,10 +80,18 @@ bot. `SCPSLBot.Api.BotCombatTuning` adjusts how bots move and aim on top of it, 
 value is unset by default, which keeps the built-in behaviour.
 
 ```csharp
-BotCombatTuning.TurnResponsiveness = 14f;       // default 4.7 per second; higher snaps the view faster
-BotCombatTuning.MaxTurnDegreesPerSecond = 900f; // default 640
+BotCombatTuning.TurnResponsiveness = 14f;       // default 4.7 per second (legacy look mode)
+BotCombatTuning.MaxTurnDegreesPerSecond = 900f; // default 640 (900 in human-like mode)
 BotCombatTuning.SprintInCombat = true;          // armed humans sprint while fighting, stamina permitting
 BotCombatTuning.MinStrafeRunSeconds = 0.35f;    // both set: strafe runs of 0.35-0.8 s replace the
 BotCombatTuning.MaxStrafeRunSeconds = 0.8f;     // difficulty's own timing
-BotCombatTuning.Reset();                        // back to the defaults
+BotCombatTuning.HumanlikeCombat = true;         // spring-damper aim, wrist arcs, sway, stride bob, reload dip
+BotCombatTuning.CombatJumping = true;           // athletic combat jump-strafes and reload/damage hops
+BotCombatTuning.CombatCrouching = true;         // brief tactical crouch bursts
+BotCombatTuning.CombatAds = true;               // mid-range ADS bursts via native Zoom input
+BotCombatTuning.SimulatedRecoil = true;         // per-shot weapon recoil kick + human spray-control pull-down
+BotCombatTuning.RecoilScale = 1.0f;             // multiplier on simulated weapon recoil
+BotCombatTuning.AimSwayScale = 1.0f;            // multiplier on organic 2D sway, stride bob and wrist arc
+BotCombatTuning.Reset();                        // back to the human-like defaults
+BotCombatTuning.SetLegacyFlatMode();            // flat legacy behaviour for A/B comparisons
 ```

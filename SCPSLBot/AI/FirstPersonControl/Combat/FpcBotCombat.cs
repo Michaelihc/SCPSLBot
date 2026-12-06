@@ -23,12 +23,15 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
     {
         private static readonly int DoorMask = LayerMask.GetMask("Door");
         private static readonly int DoorAndGlassMask = LayerMask.GetMask("Door", "Glass");
+        private static readonly int StrafeWallExcludedLayers = LayerMask.GetMask("Player", "Hitbox");
         private const float DoorInteractDistance = 2f;
+        private const float SideWallProbeMeters = 1.35f;
 
         private readonly FpcBotPlayer botPlayer;
         private readonly CombatTargetSelector targetSelector;
         private readonly HumanWeaponCombatStrategy humanStrategy;
         private readonly ScpCombatStrategy scpStrategy;
+        private readonly HumanCombatMovementPolicy humanMovement;
         private readonly Dictionary<(string Category, string Name), DummyAction> resolvedDummyActions = new();
         private readonly System.Random random = new();
 
@@ -38,6 +41,10 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
         private float nextSurfaceDoorDebugLogTime;
         private int strafeDirection = 1;
         private FleeBehavior civilianFlee;
+        private bool humanMovementActive;
+        private bool humanWantsSprint;
+        private bool humanWantsCrouch;
+        private bool combatOwnedMovementState;
 
         public static BotCombatDifficulty Difficulty { get; set; } = BotCombatDifficulty.Hardest;
 
@@ -68,10 +75,34 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
             targetSelector = new CombatTargetSelector(botPlayer);
             humanStrategy = new HumanWeaponCombatStrategy(this);
             scpStrategy = new ScpCombatStrategy(this, targetSelector);
+            var seed = unchecked(botPlayer.BotHub.PlayerHub.PlayerId * 4999 ^ Environment.TickCount);
+            humanMovement = new HumanCombatMovementPolicy(seed);
+        }
+
+        public void Reset()
+        {
+            humanMovement.Reset();
+            humanStrategy.OnCombatEnded();
+            humanMovementActive = false;
+            humanWantsSprint = false;
+            humanWantsCrouch = false;
+            combatOwnedMovementState = false;
+            combatSprint = false;
+        }
+
+        public void NotifyShotFired(InventorySystem.Items.Firearms.Firearm firearm)
+        {
+            humanStrategy.NotifyShotFired(firearm);
         }
 
         public void NotifyDamagedBy(ReferenceHub attacker)
         {
+            if (BotCombatTuning.HumanlikeCombat)
+            {
+                botPlayer.Look.NotifyHitFlinch();
+                humanMovement.NotifyDamaged(Time.time);
+            }
+
             if (!targetSelector.NotifyDamagedBy(attacker, CurrentSettings.ChaseAfterLostLosSeconds))
             {
                 return;
@@ -87,21 +118,51 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
 
         public bool Tick()
         {
+            humanMovementActive = false;
             var fighting = TickCombat();
-            var sprint = fighting && BotCombatTuning.SprintInCombat
-                         && botPlayer.BotHub.PlayerHub.roleManager.CurrentRole.Team != Team.SCPs;
+            var isScp = botPlayer.BotHub.PlayerHub.roleManager.CurrentRole.Team == Team.SCPs;
+
+            if (!fighting)
+            {
+                humanStrategy.OnCombatEnded();
+                if (combatOwnedMovementState || combatSprint)
+                {
+                    combatOwnedMovementState = false;
+                    combatSprint = false;
+                    botPlayer.FpcRole.FpcModule.CurrentMovementState = PlayerMovementState.Walking;
+                }
+
+                return false;
+            }
+
+            if (!isScp && BotCombatTuning.HumanlikeCombat && humanMovementActive)
+            {
+                combatOwnedMovementState = true;
+                var targetState = humanWantsCrouch
+                    ? PlayerMovementState.Crouching
+                    : (humanWantsSprint && BotCombatTuning.SprintInCombat
+                        ? PlayerMovementState.Sprinting
+                        : PlayerMovementState.Walking);
+                combatSprint = targetState == PlayerMovementState.Sprinting;
+                botPlayer.FpcRole.FpcModule.CurrentMovementState = targetState;
+                return true;
+            }
+
+            var sprint = BotCombatTuning.SprintInCombat && !isScp;
             if (sprint != combatSprint)
             {
                 // Only the state combat set is undone: a behavior's own sprint (fleeing) is left alone.
                 combatSprint = sprint;
+                combatOwnedMovementState = sprint;
                 botPlayer.FpcRole.FpcModule.CurrentMovementState = sprint ? PlayerMovementState.Sprinting : PlayerMovementState.Walking;
             }
             else if (sprint)
             {
+                combatOwnedMovementState = true;
                 botPlayer.FpcRole.FpcModule.CurrentMovementState = PlayerMovementState.Sprinting;
             }
 
-            return fighting;
+            return true;
         }
 
         private bool TickCombat()
@@ -381,6 +442,132 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
 
             var worldMove = Vector3.Normalize(right + distanceBias) * settings.StrafeSpeed;
             botPlayer.Move.DesiredLocalDirection = botPlayer.FpcRole.FpcModule.transform.InverseTransformDirection(worldMove);
+        }
+
+        internal HumanCombatMovementDecision StepHumanMovement(
+            Vector3 targetPosition,
+            float targetDistance,
+            float retreatDistance,
+            float chaseDistance,
+            bool hasLineOfSight,
+            bool isReloading,
+            bool isHoldingItem,
+            bool canAds)
+        {
+            var module = botPlayer.FpcRole.FpcModule;
+            ProbeSideWalls(targetPosition, out var wallRightBlocked, out var wallLeftBlocked);
+
+            var minRun = MinStrafeRun();
+            var maxRun = Mathf.Max(minRun + 0.15f, BotCombatTuning.MinStrafeRunSeconds.HasValue && BotCombatTuning.MaxStrafeRunSeconds is float tunedMax
+                ? tunedMax
+                : Mathf.Max(CurrentSettings.MaxStrafeFlipSeconds, 0.75f));
+
+            var input = new HumanCombatMovementInput(
+                Time.time,
+                targetDistance,
+                retreatDistance,
+                chaseDistance,
+                hasLineOfSight,
+                module.IsGrounded,
+                isReloading,
+                isHoldingItem,
+                canAds,
+                BotCombatTuning.CombatJumping,
+                BotCombatTuning.CombatCrouching,
+                BotCombatTuning.CombatAds,
+                wallRightBlocked,
+                wallLeftBlocked);
+
+            var decision = humanMovement.Tick(in input, minRun, maxRun);
+            strafeDirection = decision.StrafeDirection;
+            humanMovementActive = true;
+            humanWantsSprint = decision.WantsSprint;
+            humanWantsCrouch = decision.WantsCrouch;
+            return decision;
+        }
+
+        internal void ApplyHumanStrafe(Vector3 targetPosition, float distance, float retreatDistance, in HumanCombatMovementDecision decision)
+        {
+            var toTarget = Vector3.ProjectOnPlane(targetPosition - botPlayer.PlayerPosition, Vector3.up);
+            if (toTarget.sqrMagnitude < 0.01f)
+            {
+                botPlayer.Move.DesiredLocalDirection = Vector3.zero;
+                return;
+            }
+
+            var forward = toTarget.normalized;
+            var right = Vector3.Cross(Vector3.up, forward).normalized;
+            var move = forward * decision.ForwardWeight + right * decision.RightWeight;
+
+            if (BotCombatDirectives.TryLeashPull(botPlayer, out var towardPost, out var pull) && pull > 0f)
+            {
+                if (distance < retreatDistance && decision.ForwardWeight < 0f)
+                {
+                    move -= forward * (decision.ForwardWeight * pull);
+                }
+
+                move += towardPost * (1.25f * pull);
+            }
+
+            if (move.sqrMagnitude < 0.0025f)
+            {
+                botPlayer.Move.DesiredLocalDirection = Vector3.zero;
+                return;
+            }
+
+            var worldMove = move.normalized * CurrentSettings.StrafeSpeed;
+            botPlayer.Move.DesiredLocalDirection = botPlayer.FpcRole.FpcModule.transform.InverseTransformDirection(worldMove);
+        }
+
+        internal bool TriggerCombatJump()
+        {
+            var module = botPlayer.FpcRole?.FpcModule;
+            if (module == null || !module.IsGrounded || module.JumpSpeed <= 0f)
+            {
+                return false;
+            }
+
+            module.Motor.JumpController.ForceJump(module.JumpSpeed);
+            botPlayer.Look.NotifyJumpTakeoff();
+            return true;
+        }
+
+        private void ProbeSideWalls(Vector3 targetPosition, out bool rightBlocked, out bool leftBlocked)
+        {
+            rightBlocked = false;
+            leftBlocked = false;
+            var toTarget = Vector3.ProjectOnPlane(targetPosition - botPlayer.PlayerPosition, Vector3.up);
+            if (toTarget.sqrMagnitude < 0.01f)
+            {
+                return;
+            }
+
+            var right = Vector3.Cross(Vector3.up, toTarget.normalized).normalized;
+            var origin = botPlayer.PlayerPosition + Vector3.up * 0.5f;
+            var mask = FpcStateProcessor.Mask & ~StrafeWallExcludedLayers;
+            rightBlocked = Physics.Raycast(origin, right, SideWallProbeMeters, mask, QueryTriggerInteraction.Ignore);
+            leftBlocked = Physics.Raycast(origin, -right, SideWallProbeMeters, mask, QueryTriggerInteraction.Ignore);
+        }
+
+        internal bool TryClickExactDummyAction(string actionName)
+        {
+            if (string.IsNullOrWhiteSpace(actionName))
+            {
+                return false;
+            }
+
+            EnsureDummyActions();
+            for (var i = 0; i < dummyActions.Count; i++)
+            {
+                var action = dummyActions[i];
+                if (action.Action != null && string.Equals(action.Name, actionName, StringComparison.OrdinalIgnoreCase))
+                {
+                    action.Action.Invoke();
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         internal bool TryClickFirstDummyAction(IEnumerable<string> actionNames)

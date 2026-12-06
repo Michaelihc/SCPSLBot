@@ -51,6 +51,14 @@ namespace SCPSLBot.AI
         public static bool MoveTo(ReferenceHub hub, Vector3 worldPosition)
             => BotManager.Instance.IssueMoveOrder(hub, worldPosition, BotOrderKind.MoveTo, $"world:{Format(worldPosition)}");
 
+        /// <summary>Moves to a world position with optional sprinting and evasive jumps (e.g. fleeing under fire).</summary>
+        public static bool MoveTo(ReferenceHub hub, Vector3 worldPosition, bool sprint, bool evasiveJumps = false)
+            => BotManager.Instance.IssueMoveOrder(hub, worldPosition, BotOrderKind.MoveTo, $"world:{Format(worldPosition)}", sprint, evasiveJumps);
+
+        /// <summary>Triggers a single native jump on a grounded bot.</summary>
+        public static bool ForceJump(ReferenceHub hub)
+            => BotManager.Instance.ForceJump(hub);
+
         /// <summary>
         /// Walks to the nearest reachable point of a room. Before the bot has spawned this returns
         /// true and resolves on spawn, so a later failure appears only in <see cref="TryGetStatus"/>.
@@ -159,5 +167,7 @@ namespace SCPSLBot.AI
         public int LastProgressStamp = int.MinValue;
         public Vector3 LastProgressPosition;
         public float BestRemaining = float.PositiveInfinity;
+        public bool Sprint;
+        public bool EvasiveJumps;
     }
 }

@@ -72,6 +72,7 @@ namespace SCPSLBot.AI
             PlayerRoleManager.OnRoleChanged += OnRoleChanged;
             ReferenceHub.OnPlayerRemoved += RemovePlayerIfBot;
             PlayerEvents.Hurt += OnPlayerHurt;
+            PlayerEvents.ShotWeapon += OnPlayerShotWeapon;
             ServerEvents.RoundRestarted += OnRoundRestarted;
 
             for (int i = 0; i < 32; i++)
@@ -105,6 +106,7 @@ namespace SCPSLBot.AI
             PlayerRoleManager.OnRoleChanged -= OnRoleChanged;
             ReferenceHub.OnPlayerRemoved -= RemovePlayerIfBot;
             PlayerEvents.Hurt -= OnPlayerHurt;
+            PlayerEvents.ShotWeapon -= OnPlayerShotWeapon;
             ServerEvents.RoundRestarted -= OnRoundRestarted;
 
             if (layer31CollisionsConfigured)
@@ -458,6 +460,19 @@ namespace SCPSLBot.AI
             }
         }
 
+        private void OnPlayerShotWeapon(PlayerShotWeaponEventArgs ev)
+        {
+            if (ev.Player == null)
+            {
+                return;
+            }
+
+            if (BotPlayers.TryGetValue(ev.Player.ReferenceHub, out var botPlayer))
+            {
+                botPlayer.NotifyShotFired(ev.Player.ReferenceHub.inventory?.CurInstance as InventorySystem.Items.Firearms.Firearm);
+            }
+        }
+
         public void RemovePlayerIfBot(ReferenceHub userHub)
         {
             LabApiPlugin.Instance?.Presentation?.ForgetSpectator(userHub);
@@ -554,7 +569,7 @@ namespace SCPSLBot.AI
             return false;
         }
 
-        public bool IssueMoveOrder(ReferenceHub hub, Vector3 goal, BotOrderKind kind, string description)
+        public bool IssueMoveOrder(ReferenceHub hub, Vector3 goal, BotOrderKind kind, string description, bool sprint = false, bool evasiveJumps = false)
         {
             if (hub == null || !BotPlayers.ContainsKey(hub))
             {
@@ -562,6 +577,8 @@ namespace SCPSLBot.AI
             }
 
             var state = CreateOrderState(hub, goal, kind, description);
+            state.Sprint = sprint;
+            state.EvasiveJumps = evasiveJumps;
             orders[hub] = state;
             if (BotCombatDirectives.TryGet(hub, out var directives))
             {
@@ -627,6 +644,30 @@ namespace SCPSLBot.AI
             state.Facing = facing;
             LabLogger.Info($"[BotOrders] ENGAGE bot={BotName(hub)} post={Format(post)} leash={state.Leash:F1}");
             return true;
+        }
+
+        public bool ForceJump(ReferenceHub hub)
+        {
+            if (hub == null || !BotPlayers.TryGetValue(hub, out var bot) || bot.CurrentBotPlayer != bot.FpcPlayer)
+            {
+                return false;
+            }
+
+            return bot.FpcPlayer.Combat.TriggerCombatJump();
+        }
+
+        public bool TryGetOrderMotion(ReferenceHub hub, out bool sprint, out bool evasiveJumps)
+        {
+            sprint = false;
+            evasiveJumps = false;
+            if (hub == null || !orders.TryGetValue(hub, out var state) || !state.Active)
+            {
+                return false;
+            }
+
+            sprint = state.Sprint;
+            evasiveJumps = state.EvasiveJumps;
+            return sprint || evasiveJumps;
         }
 
         public bool Disengage(ReferenceHub hub)

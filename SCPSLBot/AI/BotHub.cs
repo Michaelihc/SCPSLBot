@@ -136,6 +136,14 @@ namespace SCPSLBot.AI
             }
         }
 
+        public void NotifyShotFired(InventorySystem.Items.Firearms.Firearm firearm)
+        {
+            if (!isDisposed)
+            {
+                FpcPlayer.Combat.NotifyShotFired(firearm);
+            }
+        }
+
         public void Dispose()
         {
             if (isDisposed)

@@ -48,7 +48,14 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
         public bool NotifyDamagedBy(ReferenceHub attacker, float chaseSeconds)
         {
             var botHub = botPlayer.BotHub.PlayerHub;
-            if (botHub.roleManager.CurrentRole.Team != Team.SCPs || !AreHostile(botHub, attacker))
+            if (!AreHostile(botHub, attacker))
+            {
+                return false;
+            }
+
+            // SCPs immediately switch aggro onto their attacker; armed humans only switch if they
+            // do not already have a closer active target (so being flanked still makes them spin around).
+            if (botHub.roleManager.CurrentRole.Team != Team.SCPs && CurrentTarget != null && CurrentTarget != attacker)
             {
                 return false;
             }

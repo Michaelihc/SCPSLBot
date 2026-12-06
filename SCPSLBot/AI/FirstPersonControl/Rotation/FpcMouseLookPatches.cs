@@ -1,7 +1,5 @@
 ﻿using HarmonyLib;
 using PlayerRoles.FirstPersonControl;
-using System;
-using System.Reflection;
 using UnityEngine;
 
 namespace SCPSLBot.AI.FirstPersonControl.Rotation
@@ -23,14 +21,23 @@ namespace SCPSLBot.AI.FirstPersonControl.Rotation
             if (hub != null && BotManager.Instance.BotPlayers.TryGetValue(hub, out var botHub)
                 && botHub.CurrentBotPlayer is FpcBotPlayer fpcPlayer)
             {
-                var hRotation = fpcPlayer.Look.DesiredHorizontalRotation;
-                var vRotation = fpcPlayer.Look.DesiredVerticalRotation;
+                if (fpcPlayer.Look.UseDirectDelta)
+                {
+                    __instance.CurrentHorizontal += fpcPlayer.Look.DesiredYawDelta;
+                    __instance.CurrentVertical += fpcPlayer.Look.DesiredPitchDelta;
 
-                //__instance.CurrentHorizontal = Mathf.DeltaAngle(0f, hub.transform.eulerAngles.y);
-                //__instance.CurrentVertical = -Mathf.DeltaAngle(0f, hub.PlayerCameraReference.localEulerAngles.x);
+                    fpcPlayer.Look.UseDirectDelta = false;
+                    fpcPlayer.Look.DesiredYawDelta = 0f;
+                    fpcPlayer.Look.DesiredPitchDelta = 0f;
+                }
+                else
+                {
+                    var hRotation = fpcPlayer.Look.DesiredHorizontalRotation;
+                    var vRotation = fpcPlayer.Look.DesiredVerticalRotation;
 
-                __instance.CurrentHorizontal += hRotation.eulerAngles.y;
-                __instance.CurrentVertical += -Mathf.DeltaAngle(0f, vRotation.eulerAngles.x);
+                    __instance.CurrentHorizontal += hRotation.eulerAngles.y;
+                    __instance.CurrentVertical += -Mathf.DeltaAngle(0f, vRotation.eulerAngles.x);
+                }
 
                 Quaternion rotation = Quaternion.Euler(Vector3.up * __instance.CurrentHorizontal);
                 Quaternion cameraRotation = Quaternion.Euler(Vector3.left * __instance.CurrentVertical);

@@ -14,6 +14,7 @@ using SCPSLBot.AI.FirstPersonControl.Mind;
 using SCPSLBot.AI.FirstPersonControl.Movement;
 using SCPSLBot.AI.FirstPersonControl.Perception.Senses;
 using SCPSLBot.AI.FirstPersonControl.Perception.Senses.Sight;
+using SCPSLBot.AI.FirstPersonControl.Rotation;
 using SCPSLBot.Navigation;
 using SCPSLBot.Presentation;
 using System;
@@ -64,6 +65,8 @@ namespace SCPSLBot.AI.FirstPersonControl
         public FpcObstacleAvoidance ObstacleAvoidance => Locomotion.ObstacleAvoidance;
 
         private float nextPerceptionUpdateTime;
+        private bool wasGrounded = true;
+        private float nextOrderedJumpAt;
 
         public FpcBotPlayer(BotHub botHub)
         {
@@ -122,6 +125,14 @@ namespace SCPSLBot.AI.FirstPersonControl
             }
 
             ThinkCount++;
+            Look.BeginFrame();
+
+            var isGrounded = FpcRole.FpcModule.IsGrounded;
+            if (!wasGrounded && isGrounded)
+            {
+                Look.NotifyJumpLanding();
+            }
+            wasGrounded = isGrounded;
 
             var playerTransform = FpcRole.transform;
             this.PlayerPosition = playerTransform.position;
@@ -137,6 +148,22 @@ namespace SCPSLBot.AI.FirstPersonControl
             {
                 Brain.Suspend();
                 MoveToPosition(orderedTargetPosition, out var waypoint);
+                if (BotManager.Instance.TryGetOrderMotion(BotHub.PlayerHub, out var orderSprint, out var orderJumps))
+                {
+                    if (orderSprint && BotHub.PlayerHub.roleManager.CurrentRole.Team != Team.SCPs)
+                    {
+                        FpcRole.FpcModule.CurrentMovementState = PlayerMovementState.Sprinting;
+                    }
+
+                    if (orderJumps && isGrounded && Time.time >= nextOrderedJumpAt && FpcRole.FpcModule.JumpSpeed > 0f)
+                    {
+                        FpcRole.FpcModule.Motor.JumpController.ForceJump(FpcRole.FpcModule.JumpSpeed);
+                        Look.NotifyJumpTakeoff();
+                        nextOrderedJumpAt = Time.time + UnityEngine.Random.Range(1.05f, 1.85f);
+                    }
+                }
+                ApplyDirectedLook();
+                Look.CommitFrame();
                 BotManager.Instance.ObserveOrderTick(this, waypoint);
                 DisplaySpectatorDiagnostics("ordered", "order target");
                 Locomotion.EndFrame();
@@ -149,6 +176,8 @@ namespace SCPSLBot.AI.FirstPersonControl
             {
                 Brain.Suspend();
                 Locomotion.Stop();
+                ApplyDirectedLook();
+                Look.CommitFrame();
                 DisplaySpectatorDiagnostics("held", "none");
                 yield break;
             }
@@ -158,6 +187,7 @@ namespace SCPSLBot.AI.FirstPersonControl
             {
                 Brain.Suspend();
                 ApplyDirectedLook();
+                Look.CommitFrame();
                 pursuitDoors.Tick();
                 DisplaySpectatorDiagnostics();
                 Locomotion.EndFrame();
@@ -171,6 +201,7 @@ namespace SCPSLBot.AI.FirstPersonControl
                 Brain.Suspend();
                 HoldPost(engagement);
                 ApplyDirectedLook();
+                Look.CommitFrame();
                 DisplaySpectatorDiagnostics("engaged", "post");
                 Locomotion.EndFrame();
                 Locomotion.DiscardAbandonRequest();
@@ -181,6 +212,7 @@ namespace SCPSLBot.AI.FirstPersonControl
             {
                 Brain.Suspend();
                 MoveToPosition(pathTargetPosition);
+                Look.CommitFrame();
                 Locomotion.EndFrame();
                 Locomotion.DiscardAbandonRequest();
                 yield break;
@@ -206,6 +238,7 @@ namespace SCPSLBot.AI.FirstPersonControl
             {
                 Brain.Suspend();
                 Locomotion.Stop();
+                Look.CommitFrame();
                 DisplaySpectatorDiagnostics("surface idle", "none");
                 yield break;
             }
@@ -216,6 +249,7 @@ namespace SCPSLBot.AI.FirstPersonControl
             }
 
             ApplyDirectedLook();
+            Look.CommitFrame();
             DisplaySpectatorDiagnostics();
             pursuitDoors.Tick();
             Locomotion.EndFrame();
@@ -233,7 +267,7 @@ namespace SCPSLBot.AI.FirstPersonControl
             Locomotion.Stop();
             if (engagement.Facing is { } facing)
             {
-                LookToPosition(facing);
+                Look.ToPosition(facing, AimContext.Idle, isAds: false);
             }
         }
 
@@ -242,7 +276,7 @@ namespace SCPSLBot.AI.FirstPersonControl
         {
             if (BotCombatDirectives.TryGetAim(BotHub.PlayerHub, out var point))
             {
-                LookToPosition(point);
+                Look.ToPosition(point, AimContext.Directed, isAds: false);
             }
         }
 
@@ -262,8 +296,12 @@ namespace SCPSLBot.AI.FirstPersonControl
             if (BotLog.Verbose) Debug.Log($"Bot got FPC role assigned.");
 
             nextPerceptionUpdateTime = Time.time;
+            wasGrounded = true;
+            nextOrderedJumpAt = 0f;
             // Directions belong to the previous life.
             BotCombatDirectives.Forget(BotHub.PlayerHub);
+            Look.Reset();
+            Combat.Reset();
             MindRunner.EvaluateGoalsToActions();
             Locomotion.Reset();
             pursuitDoors.Reset();

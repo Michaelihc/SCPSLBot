@@ -4,14 +4,15 @@ using InventorySystem.Items.Firearms;
 using InventorySystem.Items.Firearms.Modules;
 using InventorySystem.Items.Firearms.ShotEvents;
 using PlayerStatsSystem;
+using SCPSLBot.AI.FirstPersonControl.Rotation;
 using SCPSLBot.Api;
 using UnityEngine;
 
 namespace SCPSLBot.AI.FirstPersonControl.Combat
 {
     /// <summary>
-    /// Owns human firearm selection, reload cadence, aiming, and firing behavior. Only Standard
-    /// warmup hands out a firearm; in a normal round a human without a usable firearm does not
+    /// Owns human firearm selection, reload cadence, aiming, ADS bursts, recoil feedback, and firing behavior.
+    /// Only Standard warmup hands out a firearm; in a normal round a human without a usable firearm does not
     /// engage (<see cref="CanEngage"/>) and the brain's survival behaviors take over.
     /// </summary>
     internal sealed class HumanWeaponCombatStrategy
@@ -21,11 +22,15 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
 
         private readonly FpcBotCombat combat;
         private float nextReloadAttemptTime;
+        private bool adsRequested;
+        private ushort adsFirearmSerial;
 
         public HumanWeaponCombatStrategy(FpcBotCombat combat)
         {
             this.combat = combat;
         }
+
+        public bool IsAdsActive => adsRequested;
 
         /// <summary>
         /// True when this human can fight: Standard warmup (a firearm is granted on demand) or a
@@ -80,12 +85,111 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
             return GetLoadedAmmo(firearm, primaryAmmo) > 0 || firearm.Owner.inventory.GetCurAmmo(primaryAmmo.AmmoType) > 0;
         }
 
+        public void OnCombatEnded()
+        {
+            ReleaseAds();
+        }
+
+        public void NotifyShotFired(Firearm firearm)
+        {
+            if (!BotCombatTuning.HumanlikeCombat || !BotCombatTuning.SimulatedRecoil)
+            {
+                return;
+            }
+
+            GetWeaponRecoilKick(firearm, combat.BotPlayer.Look.ConsecutiveShots, out var upKick, out var sideKick);
+            combat.BotPlayer.Look.NotifyShotFired(upKick, sideKick, adsRequested);
+        }
+
         public void Run(CombatTarget target)
         {
             var firearm = EnsureFirearmEquipped();
             var targetPosition = target.Hub.transform.position;
             var surfaceDoorBlockingTarget = combat.OpenSurfaceDoorTowardTarget(target.Hub);
 
+            if (!BotCombatTuning.HumanlikeCombat)
+            {
+                ReleaseAds();
+                RunLegacy(target, firearm, targetPosition, surfaceDoorBlockingTarget);
+                return;
+            }
+
+            var isReloading = firearm != null && IsReloading(firearm);
+            var canAds = firearm != null
+                         && !isReloading
+                         && firearm.TryGetModule<IAdsModule>(out _);
+
+            var decision = combat.StepHumanMovement(
+                targetPosition,
+                target.Distance,
+                RetreatDistance,
+                ChaseDistance,
+                target.HasLineOfSight,
+                isReloading,
+                combat.BotPlayer.ItemLease.IsHeld,
+                canAds);
+
+            SyncAds(firearm, decision.WantsAds);
+
+            if (decision.ShouldJump)
+            {
+                combat.TriggerCombatJump();
+            }
+
+            if (surfaceDoorBlockingTarget || target.Distance > ChaseDistance)
+            {
+                combat.MoveToCombatPosition(targetPosition);
+            }
+            else
+            {
+                combat.ApplyHumanStrafe(targetPosition, target.Distance, RetreatDistance, in decision);
+            }
+
+            var aimPoint = ComputeHumanAimPoint(target, adsRequested);
+            var aimContext = isReloading ? AimContext.Reloading : AimContext.Combat;
+            combat.BotPlayer.Look.ToPosition(aimPoint, aimContext, adsRequested);
+
+            if (!target.HasLineOfSight || firearm == null || Time.time < combat.NextShotTime)
+            {
+                return;
+            }
+
+            PrepareActionForShot(firearm);
+            if (isReloading)
+            {
+                return;
+            }
+
+            if (ShouldReload(firearm))
+            {
+                ReleaseAds();
+                TryReloadNormally();
+                return;
+            }
+
+            if (!decision.BurstAllowsFire)
+            {
+                return;
+            }
+
+            var settings = FpcBotCombat.CurrentSettings;
+            // Allow realistic full-auto spray continuation while recoil kick is temporarily above center.
+            var recoilAllowance = Mathf.Abs(combat.BotPlayer.Look.RecoilPitch) + (adsRequested ? 1.8f : 3.5f);
+            if (!combat.IsAimedAt(aimPoint, settings.AimAngleDegrees + recoilAllowance))
+            {
+                return;
+            }
+
+            combat.NextShotTime = Time.time + settings.ShotCooldownSeconds;
+            if (!combat.TryClickDummyAction("Shoot->Click"))
+            {
+                FireDirectly(firearm, target.Hub);
+                NotifyShotFired(firearm);
+            }
+        }
+
+        private void RunLegacy(CombatTarget target, Firearm firearm, Vector3 targetPosition, bool surfaceDoorBlockingTarget)
+        {
             if (surfaceDoorBlockingTarget || target.Distance > ChaseDistance)
             {
                 combat.MoveToCombatPosition(targetPosition);
@@ -126,13 +230,108 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
             }
         }
 
+        private Vector3 ComputeHumanAimPoint(CombatTarget target, bool isAds)
+        {
+            var ratio = combat.BotPlayer.Look.SampleAimHeightRatio(isAds);
+            var bodyBase = target.Hub.transform.position;
+            var camera = target.Hub.PlayerCameraReference;
+            var headPos = camera != null ? camera.position : bodyBase + Vector3.up * 1.65f;
+            // Shift smoothly between mid-chest and head, automatically tracking target jumps and crouches.
+            return Vector3.Lerp(bodyBase, headPos, ratio);
+        }
+
+        private void SyncAds(Firearm firearm, bool wantsAds)
+        {
+            if (!wantsAds || firearm == null)
+            {
+                ReleaseAds();
+                return;
+            }
+
+            if (adsRequested && adsFirearmSerial == firearm.ItemSerial)
+            {
+                return;
+            }
+
+            if (combat.TryClickExactDummyAction("Zoom->Hold"))
+            {
+                adsRequested = true;
+                adsFirearmSerial = firearm.ItemSerial;
+            }
+        }
+
+        private void ReleaseAds()
+        {
+            if (!adsRequested)
+            {
+                return;
+            }
+
+            combat.TryClickExactDummyAction("Zoom->Release");
+            adsRequested = false;
+            adsFirearmSerial = 0;
+        }
+
+        private static void GetWeaponRecoilKick(Firearm firearm, int consecutiveShots, out float upKick, out float sideKick)
+        {
+            if (firearm != null
+                && firearm.TryGetModule<RecoilPatternModule>(out var recoilMod)
+                && recoilMod.VerticalKickScale != null
+                && recoilMod.HorizontalKickScale != null)
+            {
+                var eval = recoilMod.Evaluate(consecutiveShots, 1f);
+                if (eval.UpKick > 0.05f || Mathf.Abs(eval.SideKick) > 0.02f)
+                {
+                    upKick = Mathf.Clamp(Mathf.Abs(eval.UpKick), 0.55f, 5.2f);
+                    sideKick = Mathf.Clamp(Mathf.Abs(eval.SideKick), 0.25f, 2.4f);
+                    return;
+                }
+            }
+
+            var category = firearm != null ? firearm.FirearmCategory : FirearmCategory.Rifle;
+            switch (category)
+            {
+                case FirearmCategory.LightMachineGun:
+                    upKick = 1.95f;
+                    sideKick = 0.95f;
+                    break;
+                case FirearmCategory.Shotgun:
+                    upKick = 4.20f;
+                    sideKick = 1.25f;
+                    break;
+                case FirearmCategory.SubmachineGun:
+                    upKick = 1.00f;
+                    sideKick = 0.55f;
+                    break;
+                case FirearmCategory.Revolver:
+                    upKick = 3.10f;
+                    sideKick = 0.80f;
+                    break;
+                case FirearmCategory.Pistol:
+                    upKick = 1.75f;
+                    sideKick = 0.60f;
+                    break;
+                default:
+                    upKick = 1.45f;
+                    sideKick = 0.70f;
+                    break;
+            }
+        }
+
         private Firearm EnsureFirearmEquipped()
         {
             var inventory = combat.BotPlayer.BotHub.PlayerHub.inventory;
             if (inventory.CurInstance is Firearm currentFirearm)
             {
+                if (adsRequested && adsFirearmSerial != currentFirearm.ItemSerial)
+                {
+                    ReleaseAds();
+                }
+
                 return currentFirearm;
             }
+
+            ReleaseAds();
 
             if (combat.BotPlayer.ItemLease.IsHeld)
             {
