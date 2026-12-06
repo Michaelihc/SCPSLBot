@@ -106,9 +106,9 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
     /// </summary>
     internal sealed class HumanCombatMovementPolicy
     {
-        private const float MinAdsDistance = 5.8f;
-        private const float DropAdsDistance = 4.6f;
-        private const float MinJumpCooldownSeconds = 0.95f;
+        private const float MinAdsDistance = 5.5f;
+        private const float DropAdsDistance = 4.2f;
+        private const float MinJumpCooldownSeconds = 1.35f;
         private const float MinCrouchCooldownSeconds = 2.0f;
 
         private readonly Random rng;
@@ -287,10 +287,10 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
                     modeEndsAt = now + NextRange(0.55f, 1.05f);
                 }
 
-                nextScheduledJumpAt = now + NextRange(1.25f, 2.35f);
+                nextScheduledJumpAt = now + NextRange(1.65f, 2.75f);
                 if (input.IsReloading)
                 {
-                    nextReloadJumpAt = now + NextRange(1.05f, 1.55f);
+                    nextReloadJumpAt = now + NextRange(1.30f, 1.90f);
                 }
             }
 
@@ -380,10 +380,10 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
                               && input.TargetDistance >= MinAdsDistance;
 
             var roll = rng.NextDouble();
-            if (canStartAds && roll < 0.38)
+            if (canStartAds && roll < 0.45)
             {
                 mode = CombatFootworkMode.AdsBurst;
-                modeEndsAt = now + NextRange(0.85f, 1.80f);
+                modeEndsAt = now + NextRange(0.85f, 1.75f);
                 return true;
             }
 
@@ -432,7 +432,7 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
             }
 
             // Taking sudden fire: reactive evasive hop.
-            if (pendingDamageJump && sinceLastJump >= 1.0f)
+            if (pendingDamageJump && sinceLastJump >= 1.45f)
             {
                 return true;
             }
@@ -440,11 +440,11 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
             if (wantsAds)
             {
                 // Stay steady while ADSing unless we've gone a long time without moving vertically.
-                return now >= nextScheduledJumpAt + 0.85f;
+                return now >= nextScheduledJumpAt + 1.0f;
             }
 
             // Classic SCP:SL jump-strafe on direction reversal.
-            if (flippedSide && sinceLastJump >= 1.1f && rng.NextDouble() < 0.60)
+            if (flippedSide && sinceLastJump >= 1.55f && rng.NextDouble() < 0.48)
             {
                 return true;
             }

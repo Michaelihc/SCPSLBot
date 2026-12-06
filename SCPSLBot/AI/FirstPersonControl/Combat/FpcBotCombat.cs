@@ -25,7 +25,7 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
         private static readonly int DoorAndGlassMask = LayerMask.GetMask("Door", "Glass");
         private static readonly int StrafeWallExcludedLayers = LayerMask.GetMask("Player", "Hitbox");
         private const float DoorInteractDistance = 2f;
-        private const float SideWallProbeMeters = 1.35f;
+        private const float SideWallProbeMeters = 1.85f;
 
         private readonly FpcBotPlayer botPlayer;
         private readonly CombatTargetSelector targetSelector;

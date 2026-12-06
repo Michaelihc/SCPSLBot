@@ -133,6 +133,8 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
 
             if (decision.ShouldJump)
             {
+                // Drop ADS cleanly before takeoff so jump-strafes hipfire naturally.
+                ReleaseAds();
                 combat.TriggerCombatJump();
             }
 
@@ -248,8 +250,11 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
                 return;
             }
 
-            if (adsRequested && adsFirearmSerial == firearm.ItemSerial)
+            var currentlyAds = LinearAdsModule.GetAdsTargetForSerial(firearm.ItemSerial);
+            if (currentlyAds)
             {
+                adsRequested = true;
+                adsFirearmSerial = firearm.ItemSerial;
                 return;
             }
 
@@ -262,14 +267,21 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
 
         private void ReleaseAds()
         {
-            if (!adsRequested)
+            // Always query/click Zoom->Release whenever the dummy emulator reports Zoom held, even if
+            // a previous release raced DummyKeyEmulator._scheduledEntries before LateUpdate().
+            if (combat.TryClickExactDummyAction("Zoom->Release"))
             {
+                adsRequested = false;
+                adsFirearmSerial = 0;
                 return;
             }
 
-            combat.TryClickExactDummyAction("Zoom->Release");
-            adsRequested = false;
-            adsFirearmSerial = 0;
+            var held = combat.BotPlayer.BotHub.PlayerHub.inventory?.CurInstance as Firearm;
+            if (held == null || !LinearAdsModule.GetAdsTargetForSerial(held.ItemSerial))
+            {
+                adsRequested = false;
+                adsFirearmSerial = 0;
+            }
         }
 
         private static void GetWeaponRecoilKick(Firearm firearm, int consecutiveShots, out float upKick, out float sideKick)

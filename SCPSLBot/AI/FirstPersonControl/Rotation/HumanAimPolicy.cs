@@ -47,8 +47,9 @@ namespace SCPSLBot.AI.FirstPersonControl.Rotation
     {
         private const float MaxSubStepSeconds = 0.016f;
         private const float MaxPitchDegrees = 86f;
-        private const float MaxRecoilPitchDegrees = 9.5f;
-        private const float MaxRecoilYawDegrees = 5.5f;
+        private const float MaxRecoilPitchDegrees = 4.6f;
+        private const float MaxRecoilPitchAdsDegrees = 2.8f;
+        private const float MaxRecoilYawDegrees = 3.0f;
         private const float HitFlinchCooldownSeconds = 0.25f;
 
         private readonly Random rng;
@@ -149,22 +150,23 @@ namespace SCPSLBot.AI.FirstPersonControl.Rotation
             consecutiveShots++;
             lastShotAt = now;
 
-            var scale = Math.Max(0f, recoilScale) * (isAds ? 0.55f : 1f);
+            var scale = Math.Max(0f, recoilScale) * (isAds ? 0.50f : 0.78f);
             if (scale <= 0f)
             {
                 return;
             }
 
-            var climb = 1f + Math.Min(consecutiveShots - 1, 8) * 0.055f;
-            var jitterUp = NextRange(0.82f, 1.22f);
+            var climb = 1f + Math.Min(consecutiveShots - 1, 6) * 0.04f;
+            var jitterUp = NextRange(0.82f, 1.20f);
             var sideSign = rng.Next(0, 2) == 0 ? -1f : 1f;
-            var upKick = Clamp(Math.Abs(upKickDegrees), 0.35f, 5.5f) * climb * jitterUp * scale;
-            var sideKick = Clamp(Math.Abs(sideKickDegrees), 0.15f, 2.8f) * NextRange(0.5f, 1.25f) * sideSign * scale;
+            var upKick = Clamp(Math.Abs(upKickDegrees), 0.35f, 4.5f) * climb * jitterUp * scale;
+            var sideKick = Clamp(Math.Abs(sideKickDegrees), 0.15f, 2.2f) * NextRange(0.5f, 1.20f) * sideSign * scale;
 
-            recoilPitch = Clamp(recoilPitch + upKick, -2f, MaxRecoilPitchDegrees);
+            var maxPitch = isAds ? MaxRecoilPitchAdsDegrees : MaxRecoilPitchDegrees;
+            recoilPitch = Clamp(recoilPitch + upKick, -1.5f, maxPitch);
             recoilYaw = Clamp(recoilYaw + sideKick, -MaxRecoilYawDegrees, MaxRecoilYawDegrees);
-            recoilPitchVelocity += upKick * 5.5f;
-            recoilYawVelocity += sideKick * 4.5f;
+            recoilPitchVelocity += upKick * 6.5f;
+            recoilYawVelocity += sideKick * 5.0f;
         }
 
         public void NotifyJumpTakeoff()
@@ -336,12 +338,12 @@ namespace SCPSLBot.AI.FirstPersonControl.Rotation
 
         private void StepSecondarySprings(float dt, bool firingRecently)
         {
-            // Recoil pulls back down cleanly between bursts and fights climb while firing.
-            var recoilOmega = firingRecently ? 7.5f : 13.5f;
-            const float recoilZeta = 0.88f;
+            // Active human spray control: crisp visible kick on each shot, promptly pulled back down onto target.
+            var recoilOmega = firingRecently ? 15.0f : 20.0f;
+            const float recoilZeta = 0.86f;
             recoilPitchVelocity += (-recoilOmega * recoilOmega * recoilPitch - 2f * recoilZeta * recoilOmega * recoilPitchVelocity) * dt;
             recoilYawVelocity += (-recoilOmega * recoilOmega * recoilYaw - 2f * recoilZeta * recoilOmega * recoilYawVelocity) * dt;
-            recoilPitch = Clamp(recoilPitch + recoilPitchVelocity * dt, -3f, MaxRecoilPitchDegrees);
+            recoilPitch = Clamp(recoilPitch + recoilPitchVelocity * dt, -2.0f, MaxRecoilPitchDegrees);
             recoilYaw = Clamp(recoilYaw + recoilYawVelocity * dt, -MaxRecoilYawDegrees, MaxRecoilYawDegrees);
 
             // Jump takeoff/landing dip and hit-flinch impulses spring smoothly back to zero.

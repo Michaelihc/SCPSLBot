@@ -82,7 +82,7 @@ public sealed class HumanAimPolicyTests
             peakPitch = Math.Max(peakPitch, pitch);
         }
 
-        Assert.True(peakPitch > 2.5f, $"Expected clear upward recoil climb > 2.5 deg, got {peakPitch:F2}");
+        Assert.True(peakPitch > 1.8f, $"Expected clear upward recoil climb > 1.8 deg, got {peakPitch:F2}");
 
         // Let spray control pull back down over 0.6 s after stopping fire.
         for (var i = 60; i < 96; i++)
@@ -105,7 +105,7 @@ public sealed class HumanAimPolicyTests
             pitch += dp;
         }
 
-        Assert.True(pitch < peakPitch - 1.5f, $"Expected recoil pull-down after burst; peak={peakPitch:F2}, final={pitch:F2}");
+        Assert.True(pitch < peakPitch - 1.2f, $"Expected recoil pull-down after burst; peak={peakPitch:F2}, final={pitch:F2}");
     }
 
     [Fact]
