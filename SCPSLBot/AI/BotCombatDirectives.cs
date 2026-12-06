@@ -117,8 +117,8 @@ namespace SCPSLBot.AI
         /// </summary>
         /// <summary>
         /// How hard an engaged bot's strafing bends back toward its post: 0 well inside the leash, rising to 1 at
-        /// 1.2 leashes. A smooth pull, not an inside/outside switch: a switch flipped every frame at the edge and
-        /// made the bot jitter in place.
+        /// 1.2 leashes: a smooth pull rather than an inside/outside switch, so the bend back grows as the bot
+        /// drifts out.
         /// </summary>
         internal static bool TryLeashPull(FpcBotPlayer bot, out Vector3 towardPost, out float pull)
         {
