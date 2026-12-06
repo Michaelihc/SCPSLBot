@@ -1,3 +1,4 @@
+using GameCore;
 using LabApi.Events.Arguments.ServerEvents;
 using LabApi.Events.Handlers;
 using MEC;
@@ -18,6 +19,7 @@ namespace SCPSLBot.Warmup
         private WarmupHazardService hazards;
         private Action persistConfig;
         private bool initialized;
+        private bool waitingForPlayersReached;
         private int generation;
 
         // bots_only overrides the persisted mode without rewriting it, so turning the switch off
@@ -45,6 +47,7 @@ namespace SCPSLBot.Warmup
             persistConfig = persist ?? throw new ArgumentNullException(nameof(persist));
             NormalizeConfiguredMode();
             generation++;
+            waitingForPlayersReached = IsServerLobbyReady();
             initialized = true;
 
             ServerEvents.RoundStarted += OnRoundStarted;
@@ -70,6 +73,7 @@ namespace SCPSLBot.Warmup
             }
 
             initialized = false;
+            waitingForPlayersReached = false;
             generation++;
             ServerEvents.RoundEndingConditionsCheck -= OnRoundEndingConditionsCheck;
             ServerEvents.WaitingForPlayers -= OnWaitingForPlayers;
@@ -145,13 +149,20 @@ namespace SCPSLBot.Warmup
 
         private void ActivateStandardWarmup(string reason)
         {
+            Logger.Info($"[SCPSLBot] Standard warmup enabled ({reason}): rounds locked and deaths will respawn.");
+            if (!waitingForPlayersReached)
+            {
+                // Defer round start until WaitingForPlayers so native CharacterClassManager.Start()
+                // calls ServerLogs.StartLogging() before the first ServerLogs.AddLog().
+                return;
+            }
+
             var scheduleGeneration = generation;
             ApplyStandardWarmup();
             Timing.CallDelayed(0.5f, () => RetryStandardWarmupActivation(scheduleGeneration));
             Timing.CallDelayed(1.5f, () => RetryStandardWarmupActivation(scheduleGeneration));
             Timing.CallDelayed(3f, () => RetryStandardWarmupActivation(scheduleGeneration));
             Timing.CallDelayed(5f, () => RetryStandardWarmupActivation(scheduleGeneration));
-            Logger.Info($"[SCPSLBot] Standard warmup enabled ({reason}): rounds locked and deaths will respawn.");
         }
 
         private void RetryStandardWarmupActivation(int scheduleGeneration)
@@ -174,6 +185,7 @@ namespace SCPSLBot.Warmup
 
         private void OnRoundStarted()
         {
+            waitingForPlayersReached = true;
             if (IsStandardWarmup)
             {
                 ApplyStandardWarmup();
@@ -183,22 +195,20 @@ namespace SCPSLBot.Warmup
         private void OnRoundRestarted()
         {
             generation++;
+            waitingForPlayersReached = false;
             respawns.OnGenerationChanged();
             botPopulation.OnRoundRestarted();
-            if (IsStandardWarmup)
-            {
-                var restartGeneration = generation;
-                Timing.CallDelayed(0.5f, () => RetryStandardWarmupActivation(restartGeneration));
-            }
         }
 
         private void OnWaitingForPlayers()
         {
+            waitingForPlayersReached = true;
             botPopulation.Wake();
             if (IsStandardWarmup)
             {
                 var waitingGeneration = generation;
                 Timing.CallDelayed(1f, () => RetryStandardWarmupActivation(waitingGeneration));
+                Timing.CallDelayed(3f, () => RetryStandardWarmupActivation(waitingGeneration));
             }
         }
 
@@ -212,7 +222,10 @@ namespace SCPSLBot.Warmup
 
         private void StartRoundIfNeeded()
         {
-            if (!IsStandardWarmup || LabRound.IsRoundStarted)
+            if (!IsStandardWarmup
+                || !waitingForPlayersReached
+                || LabRound.IsRoundStarted
+                || RoundStart.singleton == null)
             {
                 return;
             }
@@ -225,6 +238,12 @@ namespace SCPSLBot.Warmup
             {
                 Logger.Warn($"[SCPSLBot] Standard warmup round start was not ready yet: {ex.Message}");
             }
+        }
+
+        private static bool IsServerLobbyReady()
+        {
+            return LabRound.IsRoundStarted
+                || (RoundStart.singleton != null && ReferenceHub.TryGetHostHub(out _));
         }
     }
 }

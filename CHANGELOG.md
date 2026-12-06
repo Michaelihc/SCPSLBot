@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Defer warmup round auto-start until `WaitingForPlayers` so native `ServerLogs.StartLogging()`
+  runs before the first `Round has been started.` log entry, preventing `ServerLogs` from staying
+  silently disabled for the session.
 - Keep wandering bots out of zones behind locked elevators. In warmup the Gate elevators are locked,
   and SCPs kept walking to them to reach Surface; they now roam the zones they can still reach.
 
