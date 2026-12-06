@@ -97,6 +97,13 @@ namespace SCPSLBot.AI
             => BotManager.Instance.TryGetCombatTarget(hub, out target);
 
         /// <summary>
+        /// How many AI updates the bot has run so far (one per pass of the bot runner). Sample it twice
+        /// to measure the bot's think rate. Read-only.
+        /// </summary>
+        public static bool TryGetThinkCount(ReferenceHub hub, out long count)
+            => BotManager.Instance.TryGetThinkCount(hub, out count);
+
+        /// <summary>
         /// Takes out a carried item for up to <paramref name="seconds"/> without stopping combat: the
         /// bot keeps moving and tracking its target but holds fire and does not switch back to its
         /// firearm until <see cref="EndItemUse"/> or the time runs out. Using the item (a native

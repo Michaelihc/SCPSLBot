@@ -111,12 +111,17 @@ namespace SCPSLBot.AI.FirstPersonControl
             }
         }
 
+        /// <summary>How many AI updates this bot has run: one per pass of the bot runner.</summary>
+        public long ThinkCount { get; private set; }
+
         public IEnumerator<JobHandle> Update()
         {
             if (isDisposed)
             {
                 yield break;
             }
+
+            ThinkCount++;
 
             var playerTransform = FpcRole.transform;
             this.PlayerPosition = playerTransform.position;

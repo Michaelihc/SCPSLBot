@@ -652,6 +652,18 @@ namespace SCPSLBot.AI
             return target != null;
         }
 
+        public bool TryGetThinkCount(ReferenceHub hub, out long count)
+        {
+            count = 0;
+            if (hub == null || !BotPlayers.TryGetValue(hub, out var bot) || bot.FpcPlayer == null)
+            {
+                return false;
+            }
+
+            count = bot.FpcPlayer.ThinkCount;
+            return true;
+        }
+
         public bool SetPreferredTarget(ReferenceHub hub, ReferenceHub target)
         {
             if (hub == null || !BotPlayers.ContainsKey(hub) || target == hub)
