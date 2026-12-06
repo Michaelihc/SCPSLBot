@@ -239,6 +239,11 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
                 return false;
             }
 
+            if (BotServerPolicy.Hostility?.Invoke(bot, candidate) is { } overridden)
+            {
+                return overridden;
+            }
+
             var botTeam = bot.roleManager.CurrentRole.Team;
             var candidateTeam = candidate.roleManager.CurrentRole.Team;
             if (botTeam == Team.SCPs)

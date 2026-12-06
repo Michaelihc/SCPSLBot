@@ -64,3 +64,6 @@ BotOrders.Disengage(bot);
 - `AimAt` turns the view toward a point, or a player's body as it moves, for `seconds` at the bot's
   normal turn rate. It wins over combat and navigation looks, not over movement.
 - Directions are cleared when the bot changes role or leaves.
+- `BotServerPolicy.Hostility` overrides team hostility for a (bot, candidate) pair: return true to
+  make a bot fight a teammate (a curse), false to spare an enemy, or null for the team rules.
+  `BotServerPolicy.CanFight` still applies.
