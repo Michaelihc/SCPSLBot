@@ -3,6 +3,8 @@ using Interactables.Interobjects;
 using Interactables.Interobjects.DoorUtils;
 using NetworkManagerUtils.Dummies;
 using PlayerRoles;
+using PlayerRoles.FirstPersonControl;
+using SCPSLBot.Api;
 using SCPSLBot.AI.FirstPersonControl.Combat.ScpAbilities;
 using SCPSLBot.AI.FirstPersonControl.Movement;
 using SCPSLBot.AI.FirstPersonControl.Brain.Human;
@@ -76,10 +78,33 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
             }
 
             scpStrategy.NotifyDamaged();
-            nextStrafeFlipTime = 0f;
+            // A hit makes the bot change sides, but not before its current strafe run is a minimum run
+            // long: under sustained fire a re-pick on every hit was a random walk in place.
+            nextStrafeFlipTime = Mathf.Min(nextStrafeFlipTime, strafeRunStart + MinStrafeRun());
         }
 
+        private bool combatSprint;
+
         public bool Tick()
+        {
+            var fighting = TickCombat();
+            var sprint = fighting && BotCombatTuning.SprintInCombat
+                         && botPlayer.BotHub.PlayerHub.roleManager.CurrentRole.Team != Team.SCPs;
+            if (sprint != combatSprint)
+            {
+                // Only the state combat set is undone: a behavior's own sprint (fleeing) is left alone.
+                combatSprint = sprint;
+                botPlayer.FpcRole.FpcModule.CurrentMovementState = sprint ? PlayerMovementState.Sprinting : PlayerMovementState.Walking;
+            }
+            else if (sprint)
+            {
+                botPlayer.FpcRole.FpcModule.CurrentMovementState = PlayerMovementState.Sprinting;
+            }
+
+            return fighting;
+        }
+
+        private bool TickCombat()
         {
             var settings = CurrentSettings;
             var botHub = botPlayer.BotHub.PlayerHub;
@@ -174,6 +199,16 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
 
         internal void MoveToCombatPosition(Vector3 targetPosition)
         {
+            // An engaged bot chases only to the edge of its leash, toward the target.
+            if (BotCombatDirectives.TryGetEngagement(botPlayer.BotHub.PlayerHub, out var engagement))
+            {
+                var fromPost = Vector3.ProjectOnPlane(targetPosition - engagement.Post, Vector3.up);
+                if (fromPost.magnitude > engagement.Leash)
+                {
+                    targetPosition = engagement.Post + fromPost.normalized * engagement.Leash;
+                }
+            }
+
             botPlayer.MoveToPosition(targetPosition);
             OpenBlockingDoorOnCombatPath();
         }
@@ -331,6 +366,17 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
             else if (distance > chaseDistance * 0.75f)
             {
                 distanceBias = forward * 0.45f;
+            }
+
+            if (BotCombatDirectives.TryLeashPull(botPlayer, out var towardPost, out var pull) && pull > 0f)
+            {
+                // Strafing drifts; toward the leash's edge it bends back to the post, and backing off fades out.
+                if (distance < retreatDistance)
+                {
+                    distanceBias *= 1f - pull;
+                }
+
+                distanceBias += towardPost * (1.2f * pull);
             }
 
             var worldMove = Vector3.Normalize(right + distanceBias) * settings.StrafeSpeed;
@@ -544,8 +590,21 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
             }
 
             strafeDirection = random.Next(0, 2) == 0 ? -1 : 1;
-            nextStrafeFlipTime = Time.time + settings.MinStrafeFlipSeconds
-                                 + (float)random.NextDouble() * (settings.MaxStrafeFlipSeconds - settings.MinStrafeFlipSeconds);
+            strafeRunStart = Time.time;
+            var min = MinStrafeRun();
+            var max = Mathf.Max(min, BotCombatTuning.MinStrafeRunSeconds.HasValue && BotCombatTuning.MaxStrafeRunSeconds is float tunedMax
+                ? tunedMax : settings.MaxStrafeFlipSeconds);
+
+            nextStrafeFlipTime = Time.time + min + (float)random.NextDouble() * (max - min);
+        }
+
+        private float strafeRunStart;
+
+        private static float MinStrafeRun()
+        {
+            return BotCombatTuning.MinStrafeRunSeconds.HasValue && BotCombatTuning.MaxStrafeRunSeconds.HasValue
+                ? Mathf.Max(0.02f, BotCombatTuning.MinStrafeRunSeconds.Value)
+                : CurrentSettings.MinStrafeFlipSeconds;
         }
 
         internal bool IsAimedAt(Vector3 aimPoint, float maxAngle)

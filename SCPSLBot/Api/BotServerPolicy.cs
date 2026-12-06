@@ -6,6 +6,13 @@ namespace SCPSLBot.Api;
 public static class BotServerPolicy
 {
     public static Func<ReferenceHub, ReferenceHub, bool> CanFight { get; set; }
+
+    /// <summary>
+    /// Overrides team hostility for a pair (bot, candidate): true makes the bot treat the candidate
+    /// as an enemy (a curse turning a soldier on a teammate), false as a friend, null keeps the
+    /// team rules. <see cref="CanFight"/> still applies on top.
+    /// </summary>
+    public static Func<ReferenceHub, ReferenceHub, bool?> Hostility { get; set; }
     public static Func<string> PopulationStatus { get; set; }
     public static Action ManagementStopping { get; set; }
     public static Func<bool> StandardWarmup { get; set; }
