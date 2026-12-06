@@ -90,6 +90,13 @@ namespace SCPSLBot.AI
             => BotManager.Instance.SetPreferredTarget(hub, target);
 
         /// <summary>
+        /// The player the bot's own combat AI is fighting right now (or last chased), if any: lets a
+        /// directing plugin react to the fight it shaped. Read-only; it never changes the bot.
+        /// </summary>
+        public static bool TryGetCombatTarget(ReferenceHub hub, out ReferenceHub target)
+            => BotManager.Instance.TryGetCombatTarget(hub, out target);
+
+        /// <summary>
         /// Takes out a carried item for up to <paramref name="seconds"/> without stopping combat: the
         /// bot keeps moving and tracking its target but holds fire and does not switch back to its
         /// firearm until <see cref="EndItemUse"/> or the time runs out. Using the item (a native

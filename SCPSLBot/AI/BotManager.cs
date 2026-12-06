@@ -640,6 +640,18 @@ namespace SCPSLBot.AI
             return true;
         }
 
+        public bool TryGetCombatTarget(ReferenceHub hub, out ReferenceHub target)
+        {
+            target = null;
+            if (hub == null || !BotPlayers.TryGetValue(hub, out var bot) || bot.CurrentBotPlayer != bot.FpcPlayer)
+            {
+                return false;
+            }
+
+            target = bot.FpcPlayer.Combat.CurrentTarget;
+            return target != null;
+        }
+
         public bool SetPreferredTarget(ReferenceHub hub, ReferenceHub target)
         {
             if (hub == null || !BotPlayers.ContainsKey(hub) || target == hub)
