@@ -174,6 +174,16 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
 
         internal void MoveToCombatPosition(Vector3 targetPosition)
         {
+            // An engaged bot chases only to the edge of its leash, toward the target.
+            if (BotCombatDirectives.TryGetEngagement(botPlayer.BotHub.PlayerHub, out var engagement))
+            {
+                var fromPost = Vector3.ProjectOnPlane(targetPosition - engagement.Post, Vector3.up);
+                if (fromPost.magnitude > engagement.Leash)
+                {
+                    targetPosition = engagement.Post + fromPost.normalized * engagement.Leash;
+                }
+            }
+
             botPlayer.MoveToPosition(targetPosition);
             OpenBlockingDoorOnCombatPath();
         }
@@ -331,6 +341,12 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
             else if (distance > chaseDistance * 0.75f)
             {
                 distanceBias = forward * 0.45f;
+            }
+
+            if (BotCombatDirectives.TryLeash(botPlayer, out var post, out var outside) && outside)
+            {
+                // Strafing drifts; past the leash it bends back toward the post.
+                distanceBias += Vector3.ProjectOnPlane(post - botPlayer.PlayerPosition, Vector3.up).normalized * 1.2f;
             }
 
             var worldMove = Vector3.Normalize(right + distanceBias) * settings.StrafeSpeed;

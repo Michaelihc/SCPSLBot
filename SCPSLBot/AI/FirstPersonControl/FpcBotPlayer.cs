@@ -152,8 +152,21 @@ namespace SCPSLBot.AI.FirstPersonControl
             if (Combat.Tick())
             {
                 Brain.Suspend();
+                ApplyDirectedLook();
                 pursuitDoors.Tick();
                 DisplaySpectatorDiagnostics();
+                Locomotion.EndFrame();
+                Locomotion.DiscardAbandonRequest();
+                yield break;
+            }
+
+            if (BotCombatDirectives.TryGetEngagement(BotHub.PlayerHub, out var engagement))
+            {
+                // No one to fight: back to the post, then watch the given direction.
+                Brain.Suspend();
+                HoldPost(engagement);
+                ApplyDirectedLook();
+                DisplaySpectatorDiagnostics("engaged", "post");
                 Locomotion.EndFrame();
                 Locomotion.DiscardAbandonRequest();
                 yield break;
@@ -197,9 +210,35 @@ namespace SCPSLBot.AI.FirstPersonControl
                 Locomotion.Stop();
             }
 
+            ApplyDirectedLook();
             DisplaySpectatorDiagnostics();
             pursuitDoors.Tick();
             Locomotion.EndFrame();
+        }
+
+        private void HoldPost(BotCombatDirectives.State engagement)
+        {
+            var offset = Vector3.ProjectOnPlane(PlayerPosition - engagement.Post, Vector3.up);
+            if (offset.magnitude > BotCombatDirectives.PostArrivalDistance)
+            {
+                MoveToPosition(engagement.Post);
+                return;
+            }
+
+            Locomotion.Stop();
+            if (engagement.Facing is { } facing)
+            {
+                LookToPosition(facing);
+            }
+        }
+
+        /// <summary>A plugin's <see cref="BotOrders.AimAt(ReferenceHub, Vector3, float)"/> wins over this frame's look.</summary>
+        private void ApplyDirectedLook()
+        {
+            if (BotCombatDirectives.TryGetAim(BotHub.PlayerHub, out var point))
+            {
+                LookToPosition(point);
+            }
         }
 
         private bool ShouldIdleOnSurfaceWithoutTarget()
@@ -218,6 +257,8 @@ namespace SCPSLBot.AI.FirstPersonControl
             if (BotLog.Verbose) Debug.Log($"Bot got FPC role assigned.");
 
             nextPerceptionUpdateTime = Time.time;
+            // Directions belong to the previous life.
+            BotCombatDirectives.Forget(BotHub.PlayerHub);
             MindRunner.EvaluateGoalsToActions();
             Locomotion.Reset();
             pursuitDoors.Reset();
