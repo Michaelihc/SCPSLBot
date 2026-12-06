@@ -115,18 +115,25 @@ namespace SCPSLBot.AI
         /// Where combat movement should keep the bot: <paramref name="move"/> is pulled back toward
         /// the post when the bot is past its leash. Returns false when the bot is not engaged.
         /// </summary>
-        internal static bool TryLeash(FpcBotPlayer bot, out Vector3 post, out bool outside)
+        /// <summary>
+        /// How hard an engaged bot's strafing bends back toward its post: 0 well inside the leash, rising to 1 at
+        /// 1.2 leashes. A smooth pull, not an inside/outside switch: a switch flipped every frame at the edge and
+        /// made the bot jitter in place.
+        /// </summary>
+        internal static bool TryLeashPull(FpcBotPlayer bot, out Vector3 towardPost, out float pull)
         {
-            post = default;
-            outside = false;
+            towardPost = default;
+            pull = 0f;
             if (!TryGetEngagement(bot.BotHub.PlayerHub, out var state))
             {
                 return false;
             }
 
-            post = state.Post;
-            var offset = Vector3.ProjectOnPlane(bot.PlayerPosition - state.Post, Vector3.up);
-            outside = offset.magnitude > state.Leash;
+            var offset = Vector3.ProjectOnPlane(state.Post - bot.PlayerPosition, Vector3.up);
+            var distance = offset.magnitude;
+            towardPost = distance > 0.01f ? offset / distance : Vector3.zero;
+            var leash = Mathf.Max(0.5f, state.Leash);
+            pull = Mathf.Clamp01((distance - 0.6f * leash) / (0.6f * leash));
             return true;
         }
     }

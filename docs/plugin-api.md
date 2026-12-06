@@ -66,7 +66,24 @@ BotOrders.Disengage(bot);
   normal turn rate. It wins over combat and navigation looks, not over movement.
 - `TryGetCombatTarget` reports the player the bot's combat AI is fighting or chasing now. It only
   reads.
+- `TryGetThinkCount` reports how many AI updates the bot has run (one per pass of the bot runner).
+  Read it twice to get the bot's think rate.
 - Directions are cleared when the bot changes role or leaves.
 - `BotServerPolicy.Hostility` overrides team hostility for a (bot, candidate) pair: return true to
   make a bot fight a teammate (a curse), false to spare an enemy, or null for the team rules.
   `BotServerPolicy.CanFight` still applies.
+
+## Combat tuning
+
+`bot_difficulty easy|normal|hard|hardest` sets fire rate, aim tolerance and strafe timing for every
+bot. `SCPSLBot.Api.BotCombatTuning` adjusts how bots move and aim on top of it, server-wide. Every
+value is unset by default, which keeps the built-in behaviour.
+
+```csharp
+BotCombatTuning.TurnResponsiveness = 14f;       // default 4.7 per second; higher snaps the view faster
+BotCombatTuning.MaxTurnDegreesPerSecond = 900f; // default 640
+BotCombatTuning.SprintInCombat = true;          // armed humans sprint while fighting, stamina permitting
+BotCombatTuning.MinStrafeRunSeconds = 0.35f;    // both set: strafe runs of 0.35-0.8 s replace the
+BotCombatTuning.MaxStrafeRunSeconds = 0.8f;     // difficulty's own timing
+BotCombatTuning.Reset();                        // back to the defaults
+```
