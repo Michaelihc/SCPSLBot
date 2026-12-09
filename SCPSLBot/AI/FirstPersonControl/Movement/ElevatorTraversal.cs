@@ -451,7 +451,7 @@ namespace SCPSLBot.AI.FirstPersonControl.Movement
         {
             var bounds = chamber.WorldspaceBounds;
             var local = bounds.WorldToLocal(botPlayer.PlayerPosition);
-            var extents = bounds.Extends;
+            var extents = bounds.Bounds.extents;
             return Mathf.Abs(local.x) < extents.x - inset
                    && Mathf.Abs(local.y) < extents.y
                    && Mathf.Abs(local.z) < extents.z - inset;

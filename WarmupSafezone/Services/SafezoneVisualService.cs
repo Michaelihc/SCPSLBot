@@ -188,7 +188,7 @@ internal sealed class SafezoneVisualService
             Scp914PanelPlateSize,
             null,
             false);
-        backing.Type = PrimitiveType.Cube;
+        backing.Type = PrimitiveToyType.Cube;
         backing.Flags = PrimitiveFlags.Visible;
         // Fully opaque: only a depth-writing backing hides the mirrored text of the opposite face. Translucent
         // backings (alpha 0.45 and 0.75 were tried) let that text render through at nearly full strength.
@@ -253,7 +253,7 @@ internal sealed class SafezoneVisualService
     private void CreateCellsPanelFace(Vector3 anchor, Vector3 side, Quaternion rotation, string text)
     {
         PrimitiveObjectToy plate = PrimitiveObjectToy.Create(anchor + side * CellsPanelPlateOffset, rotation, Scp914PanelPlateSize, null, false);
-        plate.Type = PrimitiveType.Cube;
+        plate.Type = PrimitiveToyType.Cube;
         plate.Flags = PrimitiveFlags.Visible;
         // Opaque for the same reason as the 914 plate: it hides the mirrored label on the other side.
         plate.Color = new Color(0.02f, 0.14f, 0.17f, 1f);
@@ -339,7 +339,7 @@ internal sealed class SafezoneVisualService
     private void CreateWall(Vector3 position, Vector3 scale, Color color)
     {
         PrimitiveObjectToy wall = PrimitiveObjectToy.Create(position, Quaternion.identity, scale, null, false);
-        wall.Type = PrimitiveType.Cube;
+        wall.Type = PrimitiveToyType.Cube;
         wall.Flags = PrimitiveFlags.Visible;
         wall.Color = color;
         wall.IsStatic = true;

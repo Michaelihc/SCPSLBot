@@ -7,6 +7,7 @@ using MEC;
 using UnityEngine;
 using Logger = LabApi.Features.Console.Logger;
 using PrimitiveFlags = AdminToys.PrimitiveFlags;
+using PrimitiveToyType = AdminToys.PrimitiveToyType;
 
 namespace SCPSLBot.Warmup.SpecialWeapons.Weapons;
 
@@ -44,7 +45,7 @@ internal sealed class GravitonEffects
         try
         {
             PrimitiveObjectToy beam = Spawn(
-                PrimitiveType.Cylinder,
+                PrimitiveToyType.Cylinder,
                 (from + to) * 0.5f,
                 Quaternion.FromToRotation(Vector3.up, direction / length),
                 new Vector3(GravitonTuning.BeamThickness, length * 0.5f, GravitonTuning.BeamThickness),
@@ -98,7 +99,7 @@ internal sealed class GravitonEffects
                 float yaw = (360f / GravitonTuning.CrackCount * i) + UnityEngine.Random.Range(-9f, 9f);
                 Vector3 radial = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
                 cracks.Add(Spawn(
-                    PrimitiveType.Cube,
+                    PrimitiveToyType.Cube,
                     point + (radial * (GravitonTuning.CrackLength * 0.5f)) + (Vector3.up * 0.03f),
                     Quaternion.LookRotation(radial, Vector3.up),
                     new Vector3(GravitonTuning.CrackWidth, GravitonTuning.CrackHeight, GravitonTuning.CrackLength),
@@ -106,7 +107,7 @@ internal sealed class GravitonEffects
             }
 
             parts.AddRange(cracks);
-            dome = Spawn(PrimitiveType.Sphere, point, Quaternion.identity, Vector3.one * 0.2f, GravitonTuning.DomeColor);
+            dome = Spawn(PrimitiveToyType.Sphere, point, Quaternion.identity, Vector3.one * 0.2f, GravitonTuning.DomeColor);
             parts.Add(dome);
             for (int s = 0; s < GravitonTuning.RingSegments; s++)
             {
@@ -114,7 +115,7 @@ internal sealed class GravitonEffects
                 Quaternion rotation = Quaternion.LookRotation(radial, Vector3.up) *
                     Quaternion.Euler(-GravitonTuning.RingTiltDegrees, 0f, 0f);
                 PrimitiveObjectToy bar = Spawn(
-                    PrimitiveType.Cube,
+                    PrimitiveToyType.Cube,
                     ringCenter + (radial * GravitonTuning.RingStartRadius),
                     rotation,
                     new Vector3(0.3f, GravitonTuning.RingHeight, GravitonTuning.RingThickness),
@@ -209,7 +210,7 @@ internal sealed class GravitonEffects
         }
     }
 
-    private PrimitiveObjectToy Spawn(PrimitiveType type, Vector3 position, Quaternion rotation, Vector3 scale, Color color)
+    private PrimitiveObjectToy Spawn(PrimitiveToyType type, Vector3 position, Quaternion rotation, Vector3 scale, Color color)
     {
         PrimitiveObjectToy toy = PrimitiveObjectToy.Create(position, rotation, scale, parent: null, networkSpawn: false);
         toy.Type = type;

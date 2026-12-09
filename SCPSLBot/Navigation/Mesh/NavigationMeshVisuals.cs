@@ -305,7 +305,7 @@ namespace SCPSLBot.Navigation.Mesh
                         visual = UnityEngine.Object.Instantiate(this.primPrefab);
                         visual.gameObject.SetActive(false);
 
-                        visual.NetworkPrimitiveType = PrimitiveType.Quad;
+                        visual.NetworkPrimitiveType = PrimitiveToyType.Quad;
 
                         visual.transform.RotateAround(visual.transform.position, visual.transform.right, 90f);
                         visual.transform.localScale = Vector3.one * .25f;
@@ -392,7 +392,7 @@ namespace SCPSLBot.Navigation.Mesh
                             var newEdgeVisual = UnityEngine.Object.Instantiate(this.primPrefab);
                             newEdgeVisual.gameObject.SetActive(false);
 
-                            newEdgeVisual.NetworkPrimitiveType = PrimitiveType.Cylinder;
+                            newEdgeVisual.NetworkPrimitiveType = PrimitiveToyType.Cylinder;
                             newEdgeVisual.transform.position = Vector3.Lerp(edge.From.Position, edge.To.Position, 0.5f);
                             newEdgeVisual.transform.LookAt(edge.To.Position);
                             newEdgeVisual.transform.RotateAround(newEdgeVisual.transform.position, newEdgeVisual.transform.right, 90f);
@@ -493,7 +493,7 @@ namespace SCPSLBot.Navigation.Mesh
                                 var fromCellEdgePos = Vector3.Lerp(fromCellEdge.From.Position, fromCellEdge.To.Position, .5f);
                                 var toCellEdgePos = Vector3.Lerp(toCellEdge.From.Position, toCellEdge.To.Position, .5f);
 
-                                newConnectionVisual.NetworkPrimitiveType = PrimitiveType.Cylinder;
+                                newConnectionVisual.NetworkPrimitiveType = PrimitiveToyType.Cylinder;
                                 newConnectionVisual.transform.position = Vector3.Lerp(fromCellEdgePos, toCellEdgePos, 0.5f);
                                 newConnectionVisual.transform.LookAt(toCellEdgePos);
                                 newConnectionVisual.transform.RotateAround(newConnectionVisual.transform.position, newConnectionVisual.transform.right, 90f);
@@ -505,7 +505,7 @@ namespace SCPSLBot.Navigation.Mesh
                                 // Elevator/warping connection
                                 var fromCellCenterPosition = transformCellFrom.CenterPosition;
 
-                                newConnectionVisual.NetworkPrimitiveType = PrimitiveType.Cylinder;
+                                newConnectionVisual.NetworkPrimitiveType = PrimitiveToyType.Cylinder;
                                 newConnectionVisual.transform.position = fromCellCenterPosition;
                                 newConnectionVisual.transform.localScale *= 0.01f;
                             }

@@ -7,6 +7,7 @@ using LabApi.Features.Wrappers;
 using UnityEngine;
 using Logger = LabApi.Features.Console.Logger;
 using PrimitiveFlags = AdminToys.PrimitiveFlags;
+using PrimitiveToyType = AdminToys.PrimitiveToyType;
 
 namespace SCPSLBot.Warmup.SpecialWeapons.Weapons;
 
@@ -173,7 +174,7 @@ internal sealed class RocketReloadAnimation
     private PrimitiveObjectToy CreateRoot(Vector3 position, Quaternion rotation, Vector3 scale, Transform parent)
     {
         PrimitiveObjectToy toy = PrimitiveObjectToy.Create(position, rotation, scale, parent, networkSpawn: false);
-        toy.Type = PrimitiveType.Cube;
+        toy.Type = PrimitiveToyType.Cube;
         toy.Flags = PrimitiveFlags.None;
         toy.Color = Color.clear;
         toy.IsStatic = false;

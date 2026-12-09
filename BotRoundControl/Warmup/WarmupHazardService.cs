@@ -12,6 +12,9 @@ using System.Linq;
 using LabElevatorDoor = LabApi.Features.Wrappers.ElevatorDoor;
 using LabWarheadEvents = LabApi.Events.Handlers.WarheadEvents;
 using Logger = LabApi.Features.Console.Logger;
+#if SCPSL_COMPAT14
+using DecontaminationStatus = LightContainmentZoneDecontamination.DecontaminationController.DecontaminationStatus;
+#endif
 
 namespace SCPSLBot.Warmup
 {
@@ -292,10 +295,18 @@ namespace SCPSLBot.Warmup
             }
         }
 
+        // The normal countdown state: None in 14.2.9, Countdown in 15.0.
+        private const DecontaminationStatus NormalDecontamination =
+#if SCPSL_COMPAT14
+            DecontaminationStatus.None;
+#else
+            DecontaminationStatus.Countdown;
+#endif
+
         private void DisableLczDecontaminationIfNeeded()
         {
             if (ShouldDisableLczDecontamination()
-                && SetLczDecontamination(DecontaminationController.DecontaminationStatus.Disabled, "disabled"))
+                && SetLczDecontamination(DecontaminationStatus.Disabled, "disabled"))
             {
                 ownedDecontaminationOverride = DecontaminationController.Singleton;
             }
@@ -308,13 +319,13 @@ namespace SCPSLBot.Warmup
             DecontaminationController controller = DecontaminationController.Singleton;
             if (owned != null
                 && ReferenceEquals(controller, owned)
-                && controller.DecontaminationOverride == DecontaminationController.DecontaminationStatus.Disabled)
+                && controller.DecontaminationOverride == DecontaminationStatus.Disabled)
             {
-                SetLczDecontamination(DecontaminationController.DecontaminationStatus.None, "enabled");
+                SetLczDecontamination(NormalDecontamination, "enabled");
             }
         }
 
-        private static bool SetLczDecontamination(DecontaminationController.DecontaminationStatus status, string label)
+        private static bool SetLczDecontamination(DecontaminationStatus status, string label)
         {
             try
             {

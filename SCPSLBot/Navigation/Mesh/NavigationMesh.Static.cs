@@ -465,7 +465,7 @@ namespace SCPSLBot.Navigation.Mesh
 
         public static Vector3Int GetDirectionToRoom(RoomIdentifier room, RoomIdentifier otherRoom)
         {
-            return Vector3Int.RoundToInt(room.transform.InverseTransformDirection(otherRoom.MainCoords - room.MainCoords));
+            return Vector3Int.RoundToInt(room.transform.InverseTransformDirection(otherRoom.MainCoords.GetValueOrDefault() - room.MainCoords.GetValueOrDefault()));
         }
 
         public static Vector3Int GetConnectorOrientation(RoomIdentifier room, Vector3 connectorTransformForward)

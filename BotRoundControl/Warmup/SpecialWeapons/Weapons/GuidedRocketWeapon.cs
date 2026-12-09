@@ -12,6 +12,7 @@ using PlayerStatsSystem;
 using SCPSLBot.Warmup.Policy;
 using UnityEngine;
 using Utils;
+using InventorySystem.Items;
 using Logger = LabApi.Features.Console.Logger;
 
 namespace SCPSLBot.Warmup.SpecialWeapons.Weapons;
@@ -287,11 +288,11 @@ internal sealed class GuidedRocketWeapon : SpecialWeapon
             ? away.normalized * (1f - Mathf.Clamp01(distance / radius)) * 4f
             : Vector3.up * 0.5f;
 
-        // The native handler applies armor from the attacker's inventory, so the victim's vest is applied
-        // here and the neutral penetration keeps the attacker's vest from counting a second time.
+        // 14.2.9's native handler applies armor from the attacker's inventory (15.0 uses the victim's), so the
+        // victim's vest is applied here and the neutral penetration stops the native handler applying any vest.
         int vestEfficacy = target.ReferenceHub.inventory.TryGetBodyArmor(out BodyArmor armor) ? armor.VestEfficacy : 0;
         float adjusted = SpecialWeaponBallistics.ApplyVictimArmor(damage, vestEfficacy, RocketPenetrationPercent);
-        var handler = new ExplosionDamageHandler(new Footprint(owner.ReferenceHub), force, adjusted, NeutralPenetrationPercent, ExplosionType.Grenade);
+        var handler = ExplosionHandlers.Create(new Footprint(owner.ReferenceHub), new Footprint(target.ReferenceHub), force, adjusted, NeutralPenetrationPercent, ExplosionType.Grenade);
         return target.Damage(handler);
     }
 

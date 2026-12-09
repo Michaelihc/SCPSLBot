@@ -260,11 +260,20 @@ namespace SCPSLBot.AI
             }
         }
 
+        // 15.0 removed RoundRestart.IsRoundRestarting; a restart there is a scene operation.
+        private static bool IsRoundRestarting() =>
+#if SCPSL_COMPAT14
+            RoundRestart.IsRoundRestarting;
+#else
+            NetworkSceneManagement.NetworkSceneManager.CurOperation is NetworkSceneManagement.ServerRoundRestartOperation
+            || NetworkSceneManagement.NetworkSceneManager.NextOperation is NetworkSceneManagement.ServerRoundRestartOperation;
+#endif
+
         public bool CanSpawnBot()
         {
             return NetworkServer.active
                 && !NetworkServer.isLoadingScene
-                && !RoundRestart.IsRoundRestarting
+                && !IsRoundRestarting()
                 && NetworkManager.singleton != null
                 && NetworkManager.singleton.playerPrefab != null
                 && ReferenceHub.TryGetHostHub(out _)

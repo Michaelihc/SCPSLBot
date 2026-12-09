@@ -7,6 +7,7 @@ using LabApi.Events.Handlers;
 using LabApi.Features.Wrappers;
 using PlayerStatsSystem;
 using UnityEngine;
+using InventorySystem.Items;
 
 namespace SCPSLBot.Warmup.SpecialWeapons.Weapons;
 

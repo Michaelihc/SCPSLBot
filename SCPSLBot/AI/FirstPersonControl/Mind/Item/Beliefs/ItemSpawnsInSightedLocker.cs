@@ -4,6 +4,7 @@ using SCPSLBot.Infrastructure;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using InventorySystem.Items;
 
 namespace SCPSLBot.AI.FirstPersonControl.Mind.Item.Beliefs
 {

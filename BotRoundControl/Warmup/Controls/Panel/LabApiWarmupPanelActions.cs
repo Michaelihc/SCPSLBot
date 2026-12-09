@@ -15,6 +15,7 @@ using SCPSLBot.Api;
 using SCPSLBot.Navigation.Mesh;
 using SCPSLBot.Presentation;
 using UnityEngine;
+using InventorySystem.Items;
 using LabLogger = LabApi.Features.Console.Logger;
 
 namespace SCPSLBot.Warmup.Controls.Panel;

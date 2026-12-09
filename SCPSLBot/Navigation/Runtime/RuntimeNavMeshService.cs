@@ -588,6 +588,9 @@ namespace SCPSLBot.Navigation.Runtime
         private void OnConnectorChanged(SpawnableRoomConnector connector) => RequestReconcile("room-connector");
         private void OnDoorDestroyedChanged() => RequestReconcile("door-destroyed");
 
+        // 15.0 passes the new destroyed state; 14.2.9 raises the event without arguments.
+        private void OnDoorDestroyedChanged(bool destroyed) => OnDoorDestroyedChanged();
+
         private void OnDoorCreated(DoorVariant door)
         {
             HookDoor(door);

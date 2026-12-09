@@ -14,6 +14,7 @@ using MapGeneration;
 using SCPSLBot.AI.FirstPersonControl.Mind.Room;
 using SCPSLBot.AI.FirstPersonControl.Mind.Escape;
 using System.Collections.Generic;
+using InventorySystem.Items;
 
 namespace SCPSLBot.AI.FirstPersonControl
 {

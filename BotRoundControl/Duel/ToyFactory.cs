@@ -25,6 +25,10 @@ internal static class ToyFactory
 
     private static void EnsureCubeMesh()
     {
+#if !SCPSL_COMPAT14
+        // 15.0 has no PrimitiveTypeToMesh cache: toys take their mesh from FastResourcesDatabase.
+        return;
+#else
         // The native primitive cache is initialized by OnClientReady, which a
         // dedicated server never receives. Native Start needs the cube mesh to
         // construct its authoritative collider. Preserve an existing cache.
@@ -37,5 +41,6 @@ internal static class ToyFactory
         source.SetActive(false);
         try { meshes[PrimitiveType.Cube] = source.GetComponent<MeshFilter>().sharedMesh; }
         finally { UnityEngine.Object.Destroy(source); }
+#endif
     }
 }

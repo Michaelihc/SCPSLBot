@@ -5,6 +5,7 @@ using System.Linq;
 using LabApi.Events.Arguments.PlayerEvents;
 using LabApi.Features.Wrappers;
 using UnityEngine;
+using PrimitiveToyType = AdminToys.PrimitiveToyType;
 
 namespace DuelArena;
 
@@ -96,7 +97,7 @@ internal sealed partial class DuelRuntime
         float fontSize = Math.Min(2.2f, width / (0.09f * Math.Max(1f, glyphWidth)));
         var background = PrimitiveObjectToy.Get(ToyFactory.Create<AdminToys.PrimitiveObjectToy>(position - new Vector3(0, 0, 0.04f), rotation,
             new Vector3(width, 0.3f, 0.04f)));
-        background.Type = PrimitiveType.Cube;
+        background.Type = PrimitiveToyType.Cube;
         background.Flags = AdminToys.PrimitiveFlags.Visible;
         background.Color = new Color(0.05f, 0.08f, 0.12f);
         background.IsStatic = true;

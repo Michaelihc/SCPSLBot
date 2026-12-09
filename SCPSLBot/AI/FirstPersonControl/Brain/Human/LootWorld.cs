@@ -3,6 +3,7 @@ using MapGeneration.Distributors;
 using SCPSLBot.Performance;
 using System.Collections.Generic;
 using UnityEngine;
+using InventorySystem.Items;
 
 namespace SCPSLBot.AI.FirstPersonControl.Brain.Human
 {

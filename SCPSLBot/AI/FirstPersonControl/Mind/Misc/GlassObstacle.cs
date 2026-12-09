@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 using SCPSLBot.Navigation;
+using MapGeneration.Spawnables;
 
 namespace SCPSLBot.AI.FirstPersonControl.Mind.Misc
 {
@@ -14,7 +15,7 @@ namespace SCPSLBot.AI.FirstPersonControl.Mind.Misc
     internal class GlassObstacle : Belief<bool>
     {
         private readonly IBotNavigator navigator;
-        private readonly Dictionary<BreakableWindow, Collider[]> windowColliders = new(ManagedReferenceComparer<BreakableWindow>.Instance);
+        private readonly Dictionary<BreakableGlass, Collider[]> windowColliders = new(ManagedReferenceComparer<BreakableGlass>.Instance);
         private readonly List<Vector3> removeBuffer = new();
         private int windowsGeneration = int.MinValue;
 
@@ -24,7 +25,7 @@ namespace SCPSLBot.AI.FirstPersonControl.Mind.Misc
             glassSight.OnSensedWindowsWithinSight += OnSensedWindowsWithinSight;
         }
 
-        private void OnSensedWindowsWithinSight(BreakableWindow window)
+        private void OnSensedWindowsWithinSight(BreakableGlass window)
         {
             if (window == null)
             {
@@ -92,7 +93,7 @@ namespace SCPSLBot.AI.FirstPersonControl.Mind.Misc
             return false;
         }
 
-        private void Add(BreakableWindow window, Vector3 goalPos, Ray ray)
+        private void Add(BreakableGlass window, Vector3 goalPos, Ray ray)
         {
             if (!Windows.TryGetValue(goalPos, out var known) || known != window)
             {
@@ -112,7 +113,7 @@ namespace SCPSLBot.AI.FirstPersonControl.Mind.Misc
         }
 
         public bool IsAny => Windows.Count > 0;
-        public Dictionary<Vector3, BreakableWindow> Windows { get; } = new();
+        public Dictionary<Vector3, BreakableGlass> Windows { get; } = new();
         public Dictionary<Vector3, Ray> Rays { get; } = new();
 
         public bool Is(Vector3 goalPos)
