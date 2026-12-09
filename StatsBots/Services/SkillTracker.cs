@@ -11,6 +11,7 @@ using PlayerStatsSystem;
 using StatsBots.Config;
 using StatsBots.Core;
 using StatsBots.Integration;
+using InventorySystem.Items;
 
 namespace StatsBots.Services;
 

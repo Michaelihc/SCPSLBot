@@ -6,14 +6,15 @@ using System.Linq;
 using Unity.Jobs;
 using UnityEngine;
 using UnityEngine.Profiling;
+using MapGeneration.Spawnables;
 
 namespace SCPSLBot.AI.FirstPersonControl.Perception.Senses
 {
-    internal class GlassSightSense : SightSense<BreakableWindow>, ISense
+    internal class GlassSightSense : SightSense<BreakableGlass>, ISense
     {
-        public HashSet<BreakableWindow> WindowsWithinSight => ComponentsWithinSight;
+        public HashSet<BreakableGlass> WindowsWithinSight => ComponentsWithinSight;
 
-        public event Action<BreakableWindow> OnSensedWindowsWithinSight;
+        public event Action<BreakableGlass> OnSensedWindowsWithinSight;
         public event Action OnAfterSensedWindowsWithinSight;
 
         public GlassSightSense(FpcBotPlayer botPlayer) : base(botPlayer)

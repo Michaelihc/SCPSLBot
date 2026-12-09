@@ -13,6 +13,7 @@ using PlayerRoles;
 using PlayerRoles.FirstPersonControl;
 using SCPSLBot.Presentation;
 using UnityEngine;
+using InventorySystem.Items;
 using RoleIntro = SCPSLBot.RoleIntro;
 using IntroIntent = SCPSLBot.IntroIntent;
 

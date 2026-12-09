@@ -5,6 +5,7 @@ using MapGeneration;
 using PlayerRoles;
 using PlaytestHarness.Actors;
 using PlaytestHarness.Core;
+using InventorySystem.Items;
 
 namespace WarmupSafezone.Playtests;
 

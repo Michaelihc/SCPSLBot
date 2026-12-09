@@ -12,6 +12,7 @@ using PlayerRoles.FirstPersonControl;
 using PlayerStatsSystem;
 using SCPSLBot.Warmup.Policy;
 using UnityEngine;
+using InventorySystem.Items;
 using Logger = LabApi.Features.Console.Logger;
 
 namespace SCPSLBot.Warmup.SpecialWeapons.Weapons;
@@ -244,8 +245,8 @@ internal sealed class GravitonDisruptorWeapon : SpecialWeapon
                 distance <= coreRadius,
                 config.CoreBonusDamage);
 
-            // Penetration 100 keeps the attacker's own vest from reducing this constructor's damage.
-            var handler = new ExplosionDamageHandler(new Footprint(attacker.ReferenceHub), Vector3.zero, damage, 100, ExplosionType.Grenade);
+            // Penetration 100 keeps any vest (the attacker's in 14.2.9) from reducing this damage.
+            var handler = ExplosionHandlers.Create(new Footprint(attacker.ReferenceHub), new Footprint(target.ReferenceHub), Vector3.zero, damage, 100, ExplosionType.Grenade);
             if (target.Damage(handler)
                 && thrown.Count < GravitonTuning.MaxCarriesPerShockwave
                 && target is { IsDestroyed: false, IsAlive: true, IsHuman: true })

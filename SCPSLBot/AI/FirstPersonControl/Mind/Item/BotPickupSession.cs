@@ -6,6 +6,7 @@ using MEC;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using UnityEngine;
+using InventorySystem.Items;
 
 namespace SCPSLBot.AI.FirstPersonControl.Mind.Item
 {

@@ -8,6 +8,7 @@ using CustomItems;
 using UnityEngine;
 using Logger = LabApi.Features.Console.Logger;
 using PrimitiveFlags = AdminToys.PrimitiveFlags;
+using PrimitiveToyType = AdminToys.PrimitiveToyType;
 
 namespace SCPSLBot.Warmup.SpecialWeapons;
 
@@ -101,7 +102,7 @@ internal static class EmbeddedItemModels
                 cursor = ParentId(ancestor);
             }
 
-            ReadAppearance(block, out PrimitiveType type, out PrimitiveFlags flags, out Color color);
+            ReadAppearance(block, out PrimitiveToyType type, out PrimitiveFlags flags, out Color color);
             primitives.Add(new MeshPrimitive(name, position, orientation.eulerAngles, scale, type, color, flags, parentName));
         }
 
@@ -128,9 +129,9 @@ internal static class EmbeddedItemModels
         return name;
     }
 
-    private static void ReadAppearance(JsonElement block, out PrimitiveType type, out PrimitiveFlags flags, out Color color)
+    private static void ReadAppearance(JsonElement block, out PrimitiveToyType type, out PrimitiveFlags flags, out Color color)
     {
-        type = PrimitiveType.Cube;
+        type = PrimitiveToyType.Cube;
         flags = PrimitiveFlags.Visible;
         color = Color.white;
         if (!block.TryGetProperty("Properties", out JsonElement properties))
@@ -140,7 +141,7 @@ internal static class EmbeddedItemModels
 
         if (properties.TryGetProperty("PrimitiveType", out JsonElement primitiveType))
         {
-            type = (PrimitiveType)primitiveType.GetInt32();
+            type = (PrimitiveToyType)primitiveType.GetInt32();
         }
 
         if (properties.TryGetProperty("PrimitiveFlags", out JsonElement primitiveFlags))

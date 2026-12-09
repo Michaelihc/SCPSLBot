@@ -8,6 +8,7 @@ using InventorySystem;
 using LabPlayer = LabApi.Features.Wrappers.Player;
 using MapGeneration;
 using PlayerRoles;
+using InventorySystem.Items;
 
 namespace SCPSLBot.Warmup.Controls;
 

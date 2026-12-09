@@ -8,6 +8,7 @@ using MEC;
 using UnityEngine;
 using Logger = LabApi.Features.Console.Logger;
 using PrimitiveFlags = AdminToys.PrimitiveFlags;
+using PrimitiveToyType = AdminToys.PrimitiveToyType;
 
 namespace SCPSLBot.Warmup.SpecialWeapons.Weapons;
 
@@ -60,7 +61,7 @@ internal sealed class GuidedMissile
             }
 
             root = PrimitiveObjectToy.Create(origin, Quaternion.LookRotation(direction), Vector3.one, parent: null, networkSpawn: false);
-            root.Type = PrimitiveType.Cube;
+            root.Type = PrimitiveToyType.Cube;
             root.Flags = PrimitiveFlags.None;
             root.Color = Color.clear;
             root.IsStatic = false;

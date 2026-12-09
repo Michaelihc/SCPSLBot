@@ -194,7 +194,7 @@ public sealed class Scp914SafezoneScenario : Scenario
         PrimitiveObjectToy[] backings = PrimitiveObjectToy.List
             .Where(toy => toy.Parent == null
                 && Vector3.Distance(toy.Position, panelCenter) < 1f
-                && toy.Type == PrimitiveType.Cube
+                && toy.Type == PrimitiveToyType.Cube
                 && toy.Color.a > 0.9f)
             .ToArray();
         ctx.Require(backings.Length == 2, $"expected exactly two SCP-914 panel backings, observed {backings.Length}");
@@ -218,11 +218,11 @@ public sealed class Scp914SafezoneScenario : Scenario
     {
         Room cells = Room.List.FirstOrDefault(room => room.Name == RoomName.LczClassDSpawn)
             ?? throw new RequireException("Class-D spawn room is unavailable");
-        Vector3 center = RoomUtils.CoordsToCenterPos(cells.Base.MainCoords);
+        Vector3 center = RoomUtils.CoordsToCenterPos(cells.Base.MainCoords.GetValueOrDefault());
         float half = RoomIdentifier.GridScale.x * 0.5f;
         PrimitiveObjectToy[] faces = PrimitiveObjectToy.List
             .Where(toy => toy.Parent == null
-                && toy.Type == PrimitiveType.Cube
+                && toy.Type == PrimitiveToyType.Cube
                 && Math.Abs(toy.Color.b - 1f) < 0.02f
                 && Math.Abs(toy.Position.y - cells.Position.y) < 5f
                 && (Math.Abs(Math.Abs(toy.Position.x - center.x) - half) < 0.4f && Math.Abs(toy.Position.z - center.z) < 0.1f
@@ -246,7 +246,7 @@ public sealed class Scp914SafezoneScenario : Scenario
     {
         PrimitiveObjectToy[] boundaries = PrimitiveObjectToy.List
             .Where(toy => toy.Parent == null
-                && toy.Type == PrimitiveType.Cube
+                && toy.Type == PrimitiveToyType.Cube
                 && Math.Abs(toy.Color.r - 0.25f) < 0.02f
                 && Math.Abs(toy.Color.g - 0.85f) < 0.02f
                 && Math.Abs(toy.Color.b - 1f) < 0.02f)

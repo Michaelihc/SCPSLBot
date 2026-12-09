@@ -5,6 +5,7 @@ using System.IO;
 using System.Text.Json;
 using LabApi.Features.Wrappers;
 using UnityEngine;
+using PrimitiveToyType = AdminToys.PrimitiveToyType;
 
 namespace DuelArena;
 
@@ -58,12 +59,12 @@ internal sealed class ArenaModel
                     var toy = PrimitiveObjectToy.Get(ToyFactory.Create<AdminToys.PrimitiveObjectToy>(origin + position,
                         Quaternion.Euler(Coordinates(block.GetProperty("Rotation"))), Coordinates(block.GetProperty("Scale"))));
                     toys.Add(toy);
-                    toy.Type = (PrimitiveType)properties.GetProperty("PrimitiveType").GetInt32();
+                    toy.Type = (PrimitiveToyType)properties.GetProperty("PrimitiveType").GetInt32();
                     toy.Flags = (AdminToys.PrimitiveFlags)properties.GetProperty("PrimitiveFlags").GetInt32();
                     toy.Color = Color.white;
                     toy.IsStatic = true;
                     toy.Spawn();
-                    if (toy.Type == PrimitiveType.Plane)
+                    if (toy.Type == PrimitiveToyType.Plane)
                     {
                         if (hasViewingPlatform) throw new InvalidOperationException("Arena asset has multiple viewing platforms.");
                         // The supplied plane is the viewing floor; spawn the native capsule above it.
@@ -75,7 +76,7 @@ internal sealed class ArenaModel
                             origin + position - rotation * new Vector3(0, 0.1f, 0), rotation,
                             new Vector3(Math.Abs(scale.x) * 10f, 0.2f, Math.Abs(scale.z) * 10f)));
                         toys.Add(floor);
-                        floor.Type = PrimitiveType.Cube;
+                        floor.Type = PrimitiveToyType.Cube;
                         floor.Flags = AdminToys.PrimitiveFlags.Collidable;
                         floor.IsStatic = true;
                         floor.Spawn();

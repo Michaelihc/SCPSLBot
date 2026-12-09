@@ -16,6 +16,7 @@ using LabApi.Features.Wrappers;
 using PlayerRoles;
 using PlayerRoles.PlayableScps.Scp096;
 using ScpslPluginStarter.Core;
+using InventorySystem.Items;
 using JailbirdItem = LabApi.Features.Wrappers.JailbirdItem;
 
 namespace ScpslPluginStarter.Services;

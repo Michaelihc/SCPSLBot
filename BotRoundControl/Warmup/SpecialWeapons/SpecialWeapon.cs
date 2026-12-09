@@ -1,6 +1,7 @@
 #nullable enable
 
 using LabApi.Features.Wrappers;
+using InventorySystem.Items;
 
 namespace SCPSLBot.Warmup.SpecialWeapons;
 

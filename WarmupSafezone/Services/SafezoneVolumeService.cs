@@ -89,7 +89,7 @@ internal sealed class SafezoneVolumeService
             return false;
         }
 
-        LabApi.Features.Wrappers.Scp914? room = LabApi.Features.Wrappers.Scp914.Instance;
+        Scp914Room? room = Scp914Room.Instance;
         if (room == null || room.IsDestroyed)
         {
             return false;

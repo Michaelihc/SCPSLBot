@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using InventorySystem.Items;
 
 namespace SCPSLBot.AI.FirstPersonControl.Mind.Scp914
 {

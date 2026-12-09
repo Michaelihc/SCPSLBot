@@ -15,6 +15,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using UnityEngine;
+using InventorySystem.Items;
 using CheckpointDoor = Interactables.Interobjects.CheckpointDoor;
 
 namespace SCPSLBot.PlaytestScenarios.Scenarios;

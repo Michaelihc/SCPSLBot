@@ -22,14 +22,16 @@ internal static class ClassDCellsTile
             }
         }
 
-        if (_cached == null)
+        // 15.0 rooms without grid coordinates report null.
+        Vector3Int? mainCoords = _cached?.MainCoords;
+        if (_cached == null || mainCoords == null)
         {
             coords = default;
             room = null;
             return false;
         }
 
-        coords = _cached.MainCoords;
+        coords = mainCoords.Value;
         room = Room.Get(_cached);
         return true;
     }

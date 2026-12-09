@@ -2,6 +2,7 @@ using InventorySystem.Items.Usables;
 using PlayerStatsSystem;
 using SCPSLBot.AI.FirstPersonControl.Mind.Item;
 using UnityEngine;
+using InventorySystem.Items;
 
 namespace SCPSLBot.AI.FirstPersonControl.Brain.Human
 {
