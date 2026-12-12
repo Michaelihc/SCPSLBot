@@ -91,8 +91,6 @@ internal sealed partial class SurfaceTour
         }
         if (visitor.Hub.playerStats.TryGetModule<EssenceStat>(out var essence)
             && (step <= 5 || essence.CurValue < 20)) essence.CurValue = essence.MaxValue;
-        visitor.Revealed |= fox.FullyRevealed;
-        visitor.Hunted |= fox.SubroutineModule.TryGetSubroutine<Scp953FoxHuntAbility>(out var hunt) && hunt.IsHunting.FullyTrue;
         visitor.Pounced |= fox.SubroutineModule.TryGetSubroutine<Scp953PounceAbility>(out var leap)
             && leap.State is Scp953PounceState.Triggered or Scp953PounceState.LandMiss or Scp953PounceState.LandHitRegular;
     }

@@ -31,7 +31,7 @@ internal sealed class TourRoute
     public void Prepare()
     {
         GateA = Resolve("SZ_GATE_A");
-        Cassie = Resolve("SZ_CASSIE_EXT");
+        Cassie = Resolve("SZ_CASSIE_ROLLER");
         GateB = Resolve("SZ_GATE_B");
 
         var waypoint = WaypointToy.Get(ToyFactory.Create<AdminToys.WaypointToy>(Court, Quaternion.identity, Vector3.one));
@@ -95,7 +95,7 @@ internal sealed class TourRoute
     {
         if (!doors.TryResolve(tag, out var position, out _, out var zone) || zone != FacilityZone.Surface
             || !Supported(position))
-            throw new InvalidOperationException("No safe Surface destination for " + tag);
+            throw new InvalidOperationException("No safe Surface destination for " + tag + " at " + position + " in " + zone);
         return position;
     }
 

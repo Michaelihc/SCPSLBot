@@ -50,7 +50,7 @@ internal sealed partial class SurfaceTour
         internal readonly float ReadyAt = Now + 3;
         internal int Lane;
         internal RoleTypeId? Assigning;
-        internal bool Revealed, Hunted, Pounced;
+        internal bool Pounced;
         internal Visitor(Player player)
         {
             Player = player;
