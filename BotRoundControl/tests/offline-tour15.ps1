@@ -56,7 +56,7 @@ try {
     Start-Sleep -Milliseconds 1800
     Save-TourState revealed
     Wait-TourStep hunt
-    Send-TourKey 99 54 56    # C
+    Send-TourKey 99 3 8    # C
     Start-Sleep -Milliseconds 2300
     Save-TourState hunting
     Wait-TourStep pounce
@@ -66,7 +66,7 @@ try {
     Start-Sleep -Milliseconds 1800
     Save-TourState leap
     Wait-TourStep exit
-    Send-TourKey 99 51 54
+    Send-TourKey 99 3 8
     Start-Sleep -Milliseconds 2000
     Send-TourKey 114 38 40
     Start-Sleep -Seconds 12

@@ -100,7 +100,7 @@ internal sealed partial class SurfaceTour
             TourRoute.Face(player, lane, lane + Vector3.forward);
         }
         if (visitor.Hub.playerStats.TryGetModule<EssenceStat>(out var essence)
-            && (step <= 5 || essence.CurValue < 20)) essence.CurValue = essence.MaxValue;
+            && (step <= 5 || essence.CurValue < 60)) essence.CurValue = essence.MaxValue;
         visitor.Pounced |= fox.SubroutineModule.TryGetSubroutine<Scp953PounceAbility>(out var leap)
             && leap.State is Scp953PounceState.Triggered or Scp953PounceState.LandMiss or Scp953PounceState.LandHitRegular;
     }
@@ -123,10 +123,10 @@ internal sealed partial class SurfaceTour
             5 => ("显形  /  50% 妖力起", revealed ? "已显形  ·  左键爪击  ·  对受诅咒的目标伤害更高" :
                 "长按 R 显形  ·  妖力超过 75% 时长按 F 魅惑并诅咒附近人类"),
             6 => ("狐狩  /  移速更快，妖力消耗更大", !revealed ? "先长按 R 显形" :
-                hunting ? "已进入狐狩  ·  视野内的近处人类会被诅咒，此时无法爪击" : "长按 C 进入狐狩"),
+                hunting ? "已进入狐狩  ·  视野内的近处人类会被诅咒，此时无法爪击" : "按一下 C 进入狐狩"),
             7 => ("扑袭  /  瞄准橙色标线", visitor.Pounced ? "扑袭成功  ·  擒住受诅咒的目标后可夺取身份或恢复妖力与护盾" :
-                !revealed ? "先长按 R 显形" : !hunting ? "长按 C 进入狐狩" : "按住右键蓄力，再按左键扑出"),
-            _ => ("重新伪装  /  妖力耗尽时自动伪装", hunting ? "长按 C 退出狐狩" :
+                !revealed ? "先长按 R 显形" : !hunting ? "按一下 C 进入狐狩" : "按住右键蓄力，再按左键扑出"),
+            _ => ("重新伪装  /  妖力耗尽时自动伪装", hunting ? "按一下 C 退出狐狩" :
                 revealed ? "长按 R 恢复上次伪装，或按 Z 选择新身份" : "已伪装  ·  与队友约定暗号，别只凭外观认人")
         };
         Show(visitor, title, prompt, $"{Mathf.CeilToInt(ends - Now)} 秒");
