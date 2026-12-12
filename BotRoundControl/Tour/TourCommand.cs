@@ -14,9 +14,9 @@ public sealed class TourCommand : ICommand
 
     public bool Execute(ArraySegment<string> arguments, ICommandSender sender, out string response)
     {
-        response = "用法：.tour、.tour retry 或 .tour skip";
+        response = "用法：.tour、.tour 953、.tour retry 或 .tour skip";
         string action = arguments.Count == 0 ? "" : arguments.At(0).ToLowerInvariant();
-        if (arguments.Count > 1 || action is not ("" or "skip" or "retry")) return false;
+        if (arguments.Count > 1 || action is not ("" or "953" or "skip" or "retry")) return false;
         response = "地表导览未开放。";
         var player = Player.Get(sender);
         return player != null && BotRoundControlPlugin.Tour?.Command(player, action, out response) == true;

@@ -23,6 +23,8 @@ internal sealed partial class SurfaceTour
         internal float CaughtAt, CaughtZ;
         internal float Line => Route.Start.z + 11;
         internal bool Jumped;
+        internal float TargetReady;
+        internal bool PendingSpawn;
     }
 
     private static bool Hunting(Scp953Role fox) =>
@@ -46,20 +48,32 @@ internal sealed partial class SurfaceTour
         if (!TourRoute.Supported(point)) throw new InvalidOperationException("Target position unavailable.");
         v.Target = DummyUtils.SpawnDummy(scientist ? "林博士" : v.LastTrial ? "警卫 02" : "警卫 01");
         if (v.Target == null) throw new InvalidOperationException("Dummy unavailable.");
-        var player = Player.Get(v.Target);
-        player.SetRole(scientist ? RoleTypeId.Scientist : RoleTypeId.FacilityGuard, RoleChangeReason.RemoteAdmin, RoleSpawnFlags.None);
+        // Let Mirror finish advertising the new hub and its stats before changing role.
+        v.PendingSpawn = true;
+        v.TargetReady = Now + 0.5f;
+        v.Jumped = false;
+    }
+
+    private static void SpawnTarget(Visitor v)
+    {
+        bool scientist = v.Step == Lesson.Bewitch;
+        var hub = v.Target!;
+        var point = v.Route.Start + Vector3.forward * (scientist ? 1.65f : 6);
+        hub.roleManager.ServerSetRole(scientist ? RoleTypeId.Scientist : RoleTypeId.FacilityGuard,
+            RoleChangeReason.RemoteAdmin, RoleSpawnFlags.None,
+            role => ((FpcStandardRoleBase)role).FpcModule.Position = point);
+        Player player = Player.Get(hub);
         player.ClearInventory();
-        player.IsGodModeEnabled = false;
         player.DisableEffect<SpawnProtected>();
         TourRoute.Face(player, point, v.Route.Start);
-        v.Jumped = false;
-        v.Hold = null;
+        v.PendingSpawn = false;
     }
 
     private static void ClearTarget(Visitor v)
     {
         var hub = v.Target;
         v.Target = null;
+        v.PendingSpawn = false;
         v.Hold = null;
         if (ReferenceEquals(hub, null)) return;
         if (v.Hub != null && Grapple.TryGetDraggedInstance(v.Hub, out var hold)
@@ -88,6 +102,11 @@ internal sealed partial class SurfaceTour
         if (v.Hub.playerStats.TryGetModule<EssenceStat>(out var essence) && (fox.FullyDisguised || essence.CurValue < 50))
             essence.CurValue = essence.MaxValue;
 
+        if (v.PendingSpawn && v.Target != null)
+        {
+            if (Now >= v.TargetReady) SpawnTarget(v);
+            return;
+        }
         if (v.Step == Lesson.Mask)
         {
             if (!fox.FullyDisguised) return;

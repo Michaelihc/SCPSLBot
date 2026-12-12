@@ -138,6 +138,23 @@ internal sealed partial class SurfaceTour
         response = "地表导览仅在标准热身期间开放。";
         if (blocked || !Eligible(player) || !Active || (action != "skip" && !HsmAdapter.Hints.IsReady)) return false;
         var current = waiting.FirstOrDefault(v => ReferenceEquals(v.Player, player));
+        if (action == "953")
+        {
+            response = "已在进行 SCP-953 练习。";
+            if (group.TryGetValue(player.ReferenceHub, out var active))
+            {
+                if (active.Step >= Lesson.Mask) return false;
+                active.PracticeOnly = true;
+                response = "即将进入独立练习场。";
+                return true;
+            }
+            if (current != null)
+            {
+                current.PracticeOnly = true;
+                response = "已选择 SCP-953 练习。";
+                return true;
+            }
+        }
         if (action == "retry")
         {
             response = "您尚未开始练习。";
@@ -167,7 +184,7 @@ internal sealed partial class SurfaceTour
             response = $"请在 {Mathf.CeilToInt(after - Now)} 秒后再报名。";
             return false;
         }
-        return Enqueue(new Visitor(player));
+        return Enqueue(new Visitor(player) { PracticeOnly = action == "953" });
     }
 
     private void Remember(Visitor visitor)

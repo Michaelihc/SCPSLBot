@@ -109,6 +109,17 @@ internal sealed class TourRoute
         player.LookRotation = new Vector2(0, Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg);
     }
 
+    // Surveyed bends of the 15.0 access road. These are bearings only.
+    public string WarehouseDirections(Player player)
+    {
+        var pos = player.Position;
+        if (pos.x < -8 && pos.z > -7) return "下台阶，沿公路走  ·  " + Directions(player, new(-10, 302, -9));
+        if (pos.x < 8) return "沿公路绕过货箱  ·  " + Directions(player, new(10, 302, -10));
+        if (pos.x < 19 && pos.z > -17) return "沿弯道往围栏方向走  ·  " + Directions(player, new(13, 301, -20));
+        if (pos.x < 27 && pos.z < -14) return "绕到蓝色货箱右侧  ·  " + Directions(player, new(29, 301, -21));
+        return "穿过仓库，靠近 B 门  ·  " + Directions(player, GateB);
+    }
+
     public static string Directions(Player player, Vector3 target)
     {
         Vector3 delta = Vector3.ProjectOnPlane(target - player.Position, Vector3.up);

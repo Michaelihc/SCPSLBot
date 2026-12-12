@@ -20,7 +20,7 @@ internal sealed partial class SurfaceTour
     {
         internal Lesson Step;
         internal float Since, Deadline, VoiceEnds;
-        internal bool Retry, LastTrial;
+        internal bool Retry, LastTrial, PracticeOnly;
         internal object? InitialMask;
         internal string Feedback = "";
         internal float FeedbackUntil;
@@ -40,7 +40,7 @@ internal sealed partial class SurfaceTour
     {
         v.Deadline = Now + 420;
         Assign(v, RoleTypeId.NtfPrivate);
-        TourRoute.Face(v.Player, v.Route.GateA, v.Route.GateA + Quaternion.Euler(0, 33, 0) * Vector3.forward);
+        TourRoute.Face(v.Player, v.Route.GateA, v.Route.GateA + Quaternion.Euler(0, 12, 0) * Vector3.forward);
         Enter(v, Lesson.GateA);
     }
 
@@ -69,6 +69,7 @@ internal sealed partial class SurfaceTour
             player.SendBroadcast("练习时间已到。输入 .tour 重新参加。", 5);
             return;
         }
+        if (v.PracticeOnly && v.Step < Lesson.Mask) v.Step = Lesson.GateB;
         if (v.Retry)
         {
             v.Retry = false;
@@ -76,7 +77,7 @@ internal sealed partial class SurfaceTour
             {
                 bool first = v.Step == Lesson.GateA;
                 Vector3 point = first ? route.GateA : route.Cassie;
-                TourRoute.Face(player, point, first ? point + Quaternion.Euler(0, 33, 0) * Vector3.forward : route.GateB);
+                TourRoute.Face(player, point, first ? point + Quaternion.Euler(0, 12, 0) * Vector3.forward : route.GateB);
                 Enter(v, first ? Lesson.GateA : Lesson.Cassie);
             }
             else if (CanRetry(v)) ResetTrial(v, "已返回起点", "");
@@ -92,7 +93,7 @@ internal sealed partial class SurfaceTour
                     Enter(v, Lesson.GateB);
                 break;
             case Lesson.GateB:
-                if (Now < v.VoiceEnds) break;
+                if (!v.PracticeOnly && Now < v.VoiceEnds) break;
                 if (!TourRoute.Supported(route.Start)) throw new InvalidOperationException("Practice floor unavailable.");
                 Assign(v, RoleTypeId.Scp953);
                 FaceStart(v);
@@ -100,9 +101,9 @@ internal sealed partial class SurfaceTour
                 break;
             case Lesson.Finish:
                 if (Now < v.VoiceEnds + 1) break;
-                Remember(v);
+                if (!v.PracticeOnly) Remember(v);
                 Release(v, true);
-                player.SendBroadcast("15.0 导览完成  ·  已返回热身  ·  输入 .tour 重温", 5);
+                player.SendBroadcast(v.PracticeOnly ? "SCP-953 练习完成  ·  已返回热身" : "15.0 导览完成  ·  已返回热身  ·  输入 .tour 重温", 5);
                 return;
             default:
                 if (player.RoleBase is not Scp953Role fox) { Release(v, false); return; }
@@ -123,8 +124,8 @@ internal sealed partial class SurfaceTour
         string charge = "按住右键蓄力，准星对准警卫，按左键扑袭";
         var (heading, prompt) = v.Step switch
         {
-            Lesson.GateA => ("A 门  /  客梯", "上台阶，靠近广播室卷帘门  ·  " + TourRoute.Directions(p, v.Route.Cassie)),
-            Lesson.Cassie => ("广播室  /  核弹启动台在桥上", "穿过雪地，到达 B 门仓库入口  ·  " + TourRoute.Directions(p, v.Route.GateB)),
+            Lesson.GateA => ("A 门  /  客梯", "从木箱左侧上台阶，靠近卷帘门  ·  " + TourRoute.Directions(p, v.Route.Cassie)),
+            Lesson.Cassie => ("广播室  /  核弹启动台在桥上", v.Route.WarehouseDirections(p)),
             Lesson.GateB => ("B 门  /  斜行货梯", "已找到两座电梯的入口  ·  下一站  SCP-953"),
             Lesson.Mask => ("多形态  /  更换伪装", revealed ? control : "按 Z 打开伪装菜单，选择另一种形态"),
             Lesson.Bewitch => ("魅惑  /  妖力高于 75%", revealed ? control : "靠近科学家，按住 F 显形并诅咒他"),
