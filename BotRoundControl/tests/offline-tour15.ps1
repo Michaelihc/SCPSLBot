@@ -45,21 +45,21 @@ function Send-HeldKey([int]$Key, [double]$Seconds) {
     Send-TourKey $Key $ticks ($ticks+4)
 }
 function Invoke-GuardTrial([string]$Name, [int]$Choice) {
-    Send-HeldKey 114 0.85
+    Send-TourKey 114 50 53
     if ($Name -eq 'first') { Wait-TourStep Hunt }
     Start-Sleep -Milliseconds 3400
     Send-TourKey 99 2 6
     Wait-TourStep Pounce 5
     Start-Sleep -Milliseconds 650
     Save-TourState "$Name-curse"
-    $ticks = Get-TourFrames 1.7
+    $ticks = [Math]::Max(32,(Get-TourFrames 2.1))
     Invoke-LabInput @{ frames=($ticks+5); audio=$true; keyFrames=@(
         @{key=324; start=0; end=($ticks+3)}, @{key=323; start=$ticks; end=($ticks+2)}
     ) } | Out-Null
     Wait-TourStep Drag 3
     Start-Sleep -Milliseconds 500
     Save-BetaFrame "$evidence/$Name-grab.png" | Out-Null
-    Send-HeldKey 119 1.8
+    Send-HeldKey 119 2.1
     Wait-TourStep Steal 2
     Save-TourState "$Name-line"
     Send-TourKey $Choice 2 5
@@ -82,14 +82,14 @@ try {
     Wait-TourStep Bewitch
     Start-Sleep -Seconds 6
     Save-TourState scientist
-    Send-HeldKey 102 1.6
+    Send-TourKey 102 85 88
     Wait-TourStep Slash
-    Start-Sleep -Milliseconds 2700
+    Start-Sleep -Milliseconds 1250
     Save-TourState hexed
     Send-TourKey 323 4 8
     Wait-TourStep Conceal
     Start-Sleep -Seconds 5
-    Send-HeldKey 114 0.85
+    Send-TourKey 114 50 53
     Wait-TourStep Reveal
     Start-Sleep -Seconds 6
     Save-TourState guard
