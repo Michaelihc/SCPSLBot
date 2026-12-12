@@ -26,6 +26,8 @@ internal sealed partial class SurfaceTour
         internal bool OwnsTarget(ReferenceHub hub) => Targets.Any(t => ReferenceEquals(t, hub));
         internal ushort KitSerial;
         internal bool Mimicked;
+        internal bool ClearedRange;
+        internal int Kills => Targets.Count(t => t != null && !t.IsAlive());
         internal Grapple? Hold;
         internal float CaughtAt, CaughtZ;
         internal float Line => Route.Start.z + 11;
@@ -43,6 +45,7 @@ internal sealed partial class SurfaceTour
         target != null && target.playerEffectsController.GetEffect<Hexed>().IsEnabled;
 
     private static bool AllowsHit(Visitor v, ReferenceHub target, Scp953DamageHandler hit) =>
+        v.Step == Lesson.Sandbox ||
         (v.Step is Lesson.Pounce or Lesson.Drag or Lesson.Steal && hit.DamageType == Scp953DamageType.Grappled) ||
         (v.Step == Lesson.Slash && hit.DamageType == Scp953DamageType.Slash && HexedTarget(target));
 
@@ -64,56 +67,6 @@ internal sealed partial class SurfaceTour
         var essence = hub.playerStats.GetModule<EssenceStat>();
         essence.CurValue = essence.MaxValue;
         forms.ServerRequestReveal(useEssence: false);
-    }
-
-    private static void BeginObservation(Visitor v)
-    {
-        PlaceTarget(v, RoleTypeId.Scp953);
-        Enter(v, Lesson.Watch);
-    }
-
-    private void ObserveDisguise(Visitor v)
-    {
-        if (!v.Route.Inside(v.Player.Position)) { BeginObservation(v); return; }
-        if (v.Target == null) throw new InvalidOperationException("Missing practice SCP-953.");
-        if (v.PendingRole.HasValue)
-        {
-            if (Now >= v.TargetReady) SpawnTarget(v);
-            return;
-        }
-        if (v.Target.roleManager.CurrentRole is not Scp953Role fox ||
-            !fox.SubroutineModule.TryGetSubroutine<Scp953PolymorphicAbility>(out var forms))
-            throw new InvalidOperationException("Practice SCP-953 unavailable.");
-        var essence = v.Target.playerStats.GetModule<EssenceStat>();
-        essence.CurValue = essence.MaxValue;
-        Vector3 delta = v.Target.GetPosition() - v.Player.Position;
-        bool watching = Vector3.Dot(v.Player.Camera.forward, delta.normalized) > 0.85f;
-        if (v.Step == Lesson.Watch)
-        {
-            if (fox.FullyDisguised && AsScientist(fox)) Enter(v, Lesson.Approach);
-            else if (fox.FullyRevealed && watching && Now >= v.VoiceEnds)
-            {
-                if (!Scp953DisguiseRegistry.TryGetDisguise(RoleTypeId.Scientist, out var scientist))
-                    throw new InvalidOperationException("Missing scientist disguise.");
-                // The observer may be the only scientist. Keep the dummy's own
-                // name instead of copying the observer's name onto the disguise.
-                forms.ServerRequestDisguise(scientist, useEssence: false, ClientDisguiseRequestType.DisguiseMenuSelf);
-            }
-        }
-        else if (v.Step == Lesson.Approach)
-        {
-            if (!watching || !NearColleague(v) || Now - v.Since < 1) return;
-            forms.ServerRequestReveal(useEssence: false);
-            Enter(v, Lesson.Retreat);
-        }
-        else if (fox.FullyRevealed && delta.magnitude >= 5 && Now >= v.VoiceEnds)
-        {
-            ClearTarget(v);
-            v.Route.RemoveRail();
-            Assign(v, RoleTypeId.Scp953);
-            FaceStart(v);
-            Enter(v, Lesson.Mask);
-        }
     }
 
     private static void PlaceTarget(Visitor v, RoleTypeId role)
@@ -167,17 +120,14 @@ internal sealed partial class SurfaceTour
         v.PendingRole = null;
         v.Hold = null;
         if (ReferenceEquals(hub, null)) return;
-        // A skip can arrive between native contact and our next observation.
-        if (hold == null && v.Hub != null && hub != null && Grapple.TryGetDraggedInstance(v.Hub, out var pending)
-            && pending.VictimAliveNetId == hub.netId) hold = pending;
-        if (hold != null)
+        // Free practice can produce several grapples. Retire only simulations
+        // whose victim belongs to this lane, including a mid-contact skip.
+        foreach (var simulation in Grapple.Instances.Where(g => g != null &&
+            (ReferenceEquals(g, hold) || v.Targets.Any(t => t != null && t.netId == g.VictimAliveNetId))).ToArray())
         {
-            // The server keeps the simulator for late joiners. We remove its
-            // practice ragdoll, so retire this exact simulator before its bones
-            // disappear. Unity's OnDestroy runs only at the end of the frame.
-            if (hold.IsDragged) hold.VictimsFate = Grapple.Fate.Abandoned;
-            Grapple.Instances.Remove(hold);
-            UnityEngine.Object.Destroy(hold.gameObject);
+            if (simulation.IsDragged) simulation.VictimsFate = Grapple.Fate.Abandoned;
+            Grapple.Instances.Remove(simulation);
+            UnityEngine.Object.Destroy(simulation.gameObject);
         }
         foreach (var body in Ragdoll.List.Where(r => !r.IsDestroyed && v.OwnsTarget(r.Base.Info.OwnerHub)).ToArray())
             body.Destroy();
@@ -190,6 +140,11 @@ internal sealed partial class SurfaceTour
     {
         v.Feedback = reason;
         v.FeedbackUntil = Now + 3;
+        if (v.Step == Lesson.Sandbox)
+        {
+            PlaceTarget(v, RoleTypeId.Scientist);
+            return;
+        }
         if (v.Step == Lesson.Mimic)
         {
             ClearKit(v);
@@ -211,10 +166,29 @@ internal sealed partial class SurfaceTour
         if (v.Hub.playerStats.TryGetModule<EssenceStat>(out var essence) && (fox.FullyDisguised || essence.CurValue < 50))
             essence.CurValue = essence.MaxValue;
 
+        // SpawnDummy advertises its hub to every existing disguise controller.
+        // Wait for the first native Update to commit the queued reveal.
+        if (v.Step == Lesson.Sandbox && v.Targets.Count == 0)
+        {
+            if (fox.SubroutineModule.TryGetSubroutine<Scp953DisguiseController>(out var forms)
+                && forms.CurrentDisguise != null) PlaceTarget(v, RoleTypeId.Scientist);
+            return;
+        }
         if (v.Targets.Any(t => t == null)) { ResetTrial(v, "目标已重置", ""); return; }
         if (v.PendingRole.HasValue)
         {
             if (Now >= v.TargetReady) SpawnTarget(v);
+            return;
+        }
+        if (v.Step == Lesson.Sandbox)
+        {
+            if (v.Kills == 3 && !Grapple.TryGetDraggedInstance(v.Hub, out _))
+            {
+                v.ClearedRange = true;
+                ClearTarget(v);
+                Enter(v, Lesson.Finish, "");
+                v.VoiceEnds = Now + 4;
+            }
             return;
         }
         if (v.Step == Lesson.Mask)

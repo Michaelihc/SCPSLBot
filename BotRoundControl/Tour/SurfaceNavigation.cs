@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using DisplayKit.Elements;
 using DuelArena;
@@ -7,7 +8,6 @@ using LabApi.Features.Wrappers;
 using Mirror;
 using UnityEngine;
 using Logger = LabApi.Features.Console.Logger;
-using Mode = SCPSLBot.Warmup.SurfacePath.Mode;
 
 namespace SCPSLBot.Warmup;
 
@@ -22,10 +22,9 @@ internal sealed class SurfaceNavigation
     private DisplayCanvas? canvas;
     private SurfaceMap? map;
     private bool constructed, mapFailed, markerFailed;
-    private TextToy? marker;
-    private int marked = -1;
+    private readonly List<(Vector3 point, TextToy toy)> markers = new();
 
-    internal void Update(Player player, SurfacePath path, Mode mode, int index)
+    internal void Update(Player player)
     {
         var hub = player.ReferenceHub;
         if (hub == null || hub.connectionToClient is not { isReady: true } connection) return;
@@ -38,13 +37,13 @@ internal sealed class SurfaceNavigation
                 if (canvas == null)
                 {
                     canvas = DisplayCanvas.Create();
-                    map = new SurfaceMap(canvas, path);
-                    map.Update(position, yaw, index, mode);
+                    map = new SurfaceMap(canvas);
+                    map.Update(position, yaw, player.IsNoclipEnabled);
                     canvas.OnPlayerCanvasConstructed += OnConstructed;
                     canvas.Spawn(hub);
                 }
                 // Changes before the construction acknowledgement are dropped by DisplayKit.
-                else if (constructed) map!.Update(position, yaw, index, mode);
+                else if (constructed) map!.Update(position, yaw, player.IsNoclipEnabled);
             }
             catch (Exception ex)
             {
@@ -57,51 +56,58 @@ internal sealed class SurfaceNavigation
         if (markerFailed) return;
         try
         {
-            if (mode is not (Mode.Broadcast or Mode.Warehouse)) { ClearMarker(); return; }
-            Vector3 destination = path.Points[index];
-            Vector3 delta = destination - position;
-            // Keep the text legible across the road without filling the view
-            // on approach. Quantize changes to avoid streaming every step.
-            int meters = Mathf.Clamp(Mathf.RoundToInt(delta.magnitude), 3, 21);
-            var scale = Vector3.one * (0.062f * meters);
-            float yaw = Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg;
-            Quaternion facing = Quaternion.Euler(0, 5 * Mathf.Round(yaw / 5), 0);
-            if (marker == null || marked != index)
+            if (markers.Count == 0)
             {
-                ClearMarker();
-                if (AddObserver == null) throw new MissingMethodException("Mirror AddObserver");
-                marker = TextToy.Get(ToyFactory.Create<AdminToys.TextToy>(
-                    destination + Vector3.up, facing, scale));
-                marker.DisplaySize = new Vector2(130, 48);
-                marker.TextFormat = $"<align=center><color=#FFCA62><b><size=10>{SurfacePath.Stop(index)}</size>\n<size=15>▼</size></b></color></align>";
-                marker.MovementSmoothing = 0;
-                var identity = marker.Base.netIdentity;
-                identity.visible = Visibility.ForceHidden;
-                marker.Spawn();
-                AddObserver.Invoke(identity, new object[] { connection });
-                marked = index;
+                Add(connection, SurfacePad.Point + Vector3.up * 1.25f, "SCP-953  ·  3 秒", true);
+                Add(connection, new(-17.1f, 305, 8.4f), "广播室");
+                Add(connection, new(-19, 304.4f, 0.8f), "A 门  ·  客梯");
+                Add(connection, new(30.8f, 303.3f, -5), "B 门  ·  货梯");
+                Add(connection, new(29, 304, -17.6f), "仓库");
+                Add(connection, new(-8, 304, -16), "车库");
+                Add(connection, new(-11, 306.4f, 40.4f), "核弹启动台");
+                Add(connection, new(-1.2f, 304.8f, 13.6f), "应急发电机");
+                Add(connection, new(-22, 297.5f, -60), "增援区");
             }
-            else
+            foreach (var (point, toy) in markers)
             {
-                if (marker.Scale != scale) marker.Scale = scale;
-                if (marker.Rotation != facing) marker.Rotation = facing;
+                Vector3 delta = point - position;
+                var scale = Vector3.one * (0.052f * Mathf.Clamp(Mathf.RoundToInt(delta.magnitude), 3, 25));
+                float yaw = Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg;
+                Quaternion facing = Quaternion.Euler(0, 5 * Mathf.Round(yaw / 5), 0);
+                if (toy.Scale != scale) toy.Scale = scale;
+                if (toy.Rotation != facing) toy.Rotation = facing;
             }
         }
         catch (Exception ex)
         {
             markerFailed = true;
-            ClearMarker();
+            ClearMarkers();
             Logger.Warn("[SurfaceTour] Waypoint unavailable: " + ex.Message);
         }
     }
 
     private void OnConstructed(NetworkConnectionToClient connection) => constructed = true;
 
-    private void ClearMarker()
+    private void Add(NetworkConnectionToClient viewer, Vector3 point, string name, bool pad = false)
     {
-        marker?.Destroy();
-        marker = null;
-        marked = -1;
+        if (AddObserver == null) throw new MissingMethodException("Mirror AddObserver");
+        var toy = TextToy.Get(ToyFactory.Create<AdminToys.TextToy>(point, Quaternion.identity, Vector3.one));
+        markers.Add((point, toy));
+        toy.DisplaySize = new Vector2(160, 48);
+        string color = pad ? "#FFCA62" : "#8EF4ED";
+        toy.TextFormat = $"<align=center><color={color}><b><size=10>{name}</size>\n<size=13>▼</size></b></color></align>";
+        toy.MovementSmoothing = 0;
+        var identity = toy.Base.netIdentity;
+        identity.visible = Visibility.ForceHidden;
+        toy.Spawn();
+        AddObserver.Invoke(identity, new object[] { viewer });
+    }
+
+    private void ClearMarkers()
+    {
+        foreach (var (_, toy) in markers)
+            if (!toy.IsDestroyed) toy.Destroy();
+        markers.Clear();
     }
 
     private void CloseMap()
@@ -117,7 +123,7 @@ internal sealed class SurfaceNavigation
 
     internal void Close()
     {
-        ClearMarker();
+        ClearMarkers();
         CloseMap();
     }
 }

@@ -43,10 +43,10 @@ In bots-only mode you add the bots:
 Requires `bots_only: false`.
 
 **15.0 first join.** The [Surface tour](../BotRoundControl/README.md#150-first-join-tour)
-guides new arrivals through the two gates with a personal map and gold waypoints, then
-offers private SCP-953 practice with native dummy targets. On Surface, use `.tour explore`
-to roam with the map open and `.tour guide` to resume directions. Use `.tour retry` to
-repeat a checkpoint, `.tour skip` to opt out, `.tour` to replay or `.tour 953` for practice alone.
+lets new arrivals explore on foot or fly with Left Alt. Stay in the gold circle for
+three seconds to enter the shared SCP-953 gallery. Hold E at a gold pedestal for free
+practice or a teal one for the control exercises. Use `.tour retry` to reset, `.tour skip`
+to opt out, `.tour` to replay or `.tour 953` to go straight to the gallery.
 
 **Arenas and population.** Arena occupancy drives the managed bot population:
 

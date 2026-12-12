@@ -91,6 +91,7 @@ internal sealed partial class SurfaceTour
     internal void Enable()
     {
         hints.Enable();
+        PlayerEvents.TogglingNoclip += ToggleFlight;
         PlayerEvents.Joined += Joined;
         PlayerEvents.Left += Left;
         PlayerEvents.ChangedRole += Changed;
@@ -110,6 +111,7 @@ internal sealed partial class SurfaceTour
     internal void Disable()
     {
         Timing.KillCoroutines(pump);
+        PlayerEvents.TogglingNoclip -= ToggleFlight;
         PlayerEvents.Joined -= Joined;
         PlayerEvents.Left -= Left;
         PlayerEvents.ChangedRole -= Changed;
@@ -148,27 +150,14 @@ internal sealed partial class SurfaceTour
         response = "地表导览仅在标准热身期间开放。";
         if (blocked || !Eligible(player) || !Active || (action != "skip" && !HsmAdapter.Hints.IsReady)) return false;
         var current = waiting.FirstOrDefault(v => ReferenceEquals(v.Player, player));
-        if (action is "explore" or "guide")
-        {
-            response = "请在地表导览期间切换引导。";
-            if (current != null || group.TryGetValue(player.ReferenceHub, out current))
-            {
-                if (current.PracticeOnly || current.Step > Lesson.GateB) return false;
-                current.Exploring = action == "explore";
-                current.Retry = false;
-                response = current.Exploring ? "自由探索中。输入 .tour guide 恢复引导。" : "已恢复引导。";
-                return true;
-            }
-            if (action == "guide") return false;
-        }
         if (action == "953")
         {
             response = "已在进行 SCP-953 练习。";
             if (group.TryGetValue(player.ReferenceHub, out var active))
             {
-                if (active.Step >= Lesson.Watch) return false;
+                if (active.Step != Lesson.Surface) return false;
                 active.PracticeOnly = true;
-                response = "即将进入独立练习场。";
+                response = "即将进入 SCP-953 展厅。";
                 return true;
             }
             if (current != null)
@@ -207,7 +196,7 @@ internal sealed partial class SurfaceTour
             response = $"请在 {Mathf.CeilToInt(after - Now)} 秒后再报名。";
             return false;
         }
-        return Enqueue(new Visitor(player) { PracticeOnly = action == "953", Exploring = action == "explore" });
+        return Enqueue(new Visitor(player) { PracticeOnly = action == "953" });
     }
 
     private void Remember(Visitor visitor)
@@ -232,7 +221,8 @@ internal sealed partial class SurfaceTour
     private void Spawning(PlayerSpawningEventArgs ev)
     {
         if (!group.TryGetValue(ev.Player.ReferenceHub, out var visitor) || visitor.Assigning != ev.Role.RoleTypeId) return;
-        if (visitor.Assigning is RoleTypeId.Scientist or RoleTypeId.Scp953) ev.SetSpawnpoint(visitor.Route.Start);
+        if (visitor.Assigning == RoleTypeId.Scientist) ev.SetSpawnpoint(gallery.Seat(visitor.Lane));
+        else if (visitor.Assigning == RoleTypeId.Scp953) ev.SetSpawnpoint(visitor.Route.Start);
         else ev.SetSpawnpoint(visitor.Route.Entrance);
     }
 
@@ -244,7 +234,7 @@ internal sealed partial class SurfaceTour
             && visitor.OwnsTarget(target)
             && ev.DamageHandler is Scp953DamageHandler damage
             && AllowsHit(visitor, target, damage)) return;
-        if (Owns(target) || (attacker != null && Owns(attacker)) || group.Values.Any(v => v.OwnsTarget(target)))
+        if (ReferenceEquals(performer, target) || Owns(target) || (attacker != null && Owns(attacker)) || group.Values.Any(v => v.OwnsTarget(target)))
             ev.IsAllowed = false;
     }
     private void Hurt(PlayerHurtEventArgs ev)
@@ -293,11 +283,12 @@ internal sealed partial class SurfaceTour
         bool participating = group.Remove(visitor.Hub);
         if (participating)
         {
-            visitor.Navigation.Close();
+            EndExploration(visitor);
             visitor.Voice.Close();
             ClearKit(visitor);
             ClearTarget(visitor);
             visitor.Route.Clear();
+            ClearUnusedScenery();
         }
         Player player = visitor.Player;
         if (visitor.Hub == null || player.IsDestroyed) return;
@@ -340,6 +331,7 @@ internal sealed partial class SurfaceTour
             return;
         }
         if (group.Count == 0 && waiting.Count == 0) return;
+        Perform();
         bool refresh = Now >= nextUpdate;
         if (refresh) nextUpdate = Now + 0.25f;
         foreach (var visitor in group.Values.ToArray())
@@ -352,6 +344,7 @@ internal sealed partial class SurfaceTour
                 Release(visitor, true);
             }
         }
+        ClearUnusedScenery();
         if (!refresh) return;
         int place = 0;
         foreach (var visitor in waiting.ToArray())

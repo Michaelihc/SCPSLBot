@@ -3,7 +3,6 @@ using DisplayKit.Elements;
 using DisplayKit.Enums;
 using UnityEngine;
 using UnityEngine.UIElements;
-using Mode = SCPSLBot.Warmup.SurfacePath.Mode;
 
 namespace SCPSLBot.Warmup;
 
@@ -18,29 +17,26 @@ internal sealed class SurfaceMap
     private static readonly Color Mint = new Color32(76, 244, 218, 255);
     private static readonly Color Gold = new Color32(255, 196, 87, 255);
 
-    private readonly SurfacePath path;
-    private readonly DisplayElement player, target, arrow;
-    private readonly DisplayElement[] legs;
-    private readonly DisplayText stop, distance;
-    private int oldIndex = -2, oldMeters = -1, oldYaw = 999, oldTurn = 999;
-    private Mode oldMode;
+    private readonly DisplayElement map, player, arrow;
+    private bool flying;
+    private readonly DisplayText distance;
+    private int oldMeters = -1, oldYaw = 999, oldTurn = 999;
     private Vector2 oldPoint;
 
     // North (+Z) is always up. Use the same projection for landmarks and live positions.
     private static Vector2 Project(Vector3 world) => new(90 + world.x * 1.16f, 105 - world.z * 1.16f);
 
-    internal SurfaceMap(DisplayCanvas canvas, SurfacePath path)
+    internal SurfaceMap(DisplayCanvas canvas)
     {
-        this.path = path;
         canvas.Flex.Grow = 1;
         canvas.SortOrder = 110;
-        var map = Box(canvas, 18, 32, 196, 228, Panel, 7);
+        map = Box(canvas, 18, 32, 196, 228, Panel, 7);
         Box(map, 12, 10, 3, 12, Mint);
-        Label(map, 20, 16, 64, "地表导览", 13, Ink);
+        Label(map, 20, 16, 64, "地表地图", 13, Ink);
         Box(map, 106, 13, 7, 7, Mint, 4);
         Label(map, 117, 16, 22, "你", 11, Ink);
         Diamond(map, 144, 16, 7, Gold);
-        Label(map, 153, 16, 36, "目标", 11, Ink);
+        Label(map, 153, 16, 36, "953", 11, Ink);
         var grid = new Color32(60, 104, 117, 67);
         for (int i = 0; i < 8; i++) Box(map, 10 + i * 25, 32, 1, 157, grid);
         for (int i = 0; i < 7; i++) Box(map, 10, 35 + i * 25, 176, 1, grid);
@@ -65,14 +61,12 @@ internal sealed class SurfaceMap
         Line(map, new(97, 141), new(112, 128), 5, Road);
         Line(map, new(64, 175), new(64, 189), 5, Road);
 
-        legs = new DisplayElement[path.Last];
-        for (int i = 0; i < legs.Length; i++)
-        {
-            var a = Project(path.Points[i]);
-            var b = Project(path.Points[i + 1]);
-            Line(map, a, b, 5, Road);
-            legs[i] = Line(map, a, b, 2, Gold);
-        }
+        Line(map, new(68, 94), new(70, 104), 5, Road);
+        Line(map, new(70, 104), new(78, 115), 5, Road);
+        Line(map, new(78, 115), new(100, 117), 5, Road);
+        Line(map, new(100, 117), new(105, 127), 5, Road);
+        Line(map, new(105, 127), new(124, 125), 5, Road);
+        Line(map, new(124, 125), new(126, 108), 5, Road);
         Label(map, 62, 46, 48, "广播室", 12, Ink);
         Label(map, 63, 62, 44, "核弹台", 11, Ink);
         Label(map, 109, 71, 43, "货梯", 11, Ink);
@@ -89,7 +83,8 @@ internal sealed class SurfaceMap
         Line(map, new(172, 63), new(176, 54), 2, Ink);
         Line(map, new(176, 54), new(180, 63), 2, Ink);
 
-        target = Diamond(map, 0, 0, 10, Gold);
+        var pin = Project(SurfacePad.Point);
+        var target = Diamond(map, pin.x, pin.y, 10, Gold);
         Box(target, 3, 3, 4, 4, Panel);
         player = Box(map, 0, 0, 12, 12, Panel, 6);
         Box(player, 1.5f, 1.5f, 9, 9, Mint, 5);
@@ -102,13 +97,19 @@ internal sealed class SurfaceMap
         Box(arrow, 7.5f, 2, 3, 15, Gold);
         Line(arrow, new(3, 8), new(9, 2), 3, Gold);
         Line(arrow, new(9, 2), new(15, 8), 3, Gold);
-        stop = Label(map, 38, 211, 103, "", 13, Ink);
+        Label(map, 38, 211, 103, "953 传送区", 13, Ink);
         distance = Label(map, 140, 211, 46, "", 13, Gold);
         distance.Text.Align = TextAnchor.MiddleRight;
     }
 
-    internal void Update(Vector3 position, float yaw, int index, Mode mode)
+    internal void Update(Vector3 position, float yaw, bool flight)
     {
+        // The native flight help occupies the top-left corner.
+        if (flying != flight)
+        {
+            flying = flight;
+            map.Position.Top = flight ? 158 : 32;
+        }
         var dot = Project(position);
         dot.x = Mathf.Round(Mathf.Clamp(dot.x, 10, 186));
         dot.y = Mathf.Round(Mathf.Clamp(dot.y, 39, 184));
@@ -125,42 +126,16 @@ internal sealed class SurfaceMap
             oldYaw = heading;
         }
 
-        bool guiding = mode is Mode.Broadcast or Mode.Warehouse;
-        if (index != oldIndex || oldMode != mode)
-        {
-            oldIndex = index;
-            oldMode = mode;
-            for (int i = 0; i < legs.Length; i++)
-            {
-                bool active = mode == Mode.Broadcast ? i <= index : mode == Mode.Warehouse && i >= index - 1;
-                legs[i].Display.Opacity = active ? 1 : 0;
-            }
-            arrow.Display.Opacity = target.Display.Opacity = guiding ? 1 : 0;
-            if (guiding)
-            {
-                var pin = Project(path.Points[index]);
-                target.Position.Left = pin.x - 5;
-                target.Position.Top = pin.y - 5;
-            }
-            stop.Content = mode switch
-            {
-                Mode.Explore => "自由探索",
-                Mode.AtBroadcast => "已抵达广播室",
-                Mode.Arrived => "已抵达 B 门",
-                _ => SurfacePath.Stop(index)
-            };
-            oldMeters = -1;
-            if (!guiding) distance.Content = "";
-        }
-        if (!guiding) return;
-        Vector3 delta = path.Points[index] - position;
+        Vector3 delta = SurfacePad.Point - position;
         delta.y = 0;
-        int meters = Mathf.CeilToInt(delta.magnitude);
+        int meters = SurfacePad.Contains(position) ? 0 : Mathf.CeilToInt(delta.magnitude);
         if (oldMeters != meters)
         {
-            distance.Content = $"{meters} m";
+            distance.Content = meters == 0 ? "抵达" : $"{meters} m";
+            arrow.Display.Opacity = meters == 0 ? 0 : 1;
             oldMeters = meters;
         }
+        if (meters == 0) return;
         int turn = Mathf.RoundToInt((Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg - yaw) / 3) * 3;
         if (oldTurn != turn)
         {
