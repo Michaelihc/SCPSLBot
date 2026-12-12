@@ -17,6 +17,28 @@ including its final ten seconds. Leaving warmup restores native moon, warhead an
 Administrators grant [special weapons](../docs/special-weapons.md) with RA `special_weapon`.
 `special_weapons.allow_player_requests` also lists them in the item menu; the default is `false`.
 
+## 15.0 first-join tour
+
+During Standard warmup, `enable_surface_tour: true` automatically queues new players for a
+Mandarin tour. Install the matching 15.0 builds of HsmAdapter and HintServiceMeow as **plugins**
+for the on-screen directions and control prompts. The narration ships inside BotRoundControl.
+Use the default game bindings shown in the prompts or your rebound equivalents.
+
+- Walk from Gate A to the CASSIE entrance and on to Gate B. The group regathers at each
+  checkpoint. Only participants hear the guide.
+- Try the native SCP-953 disguise menu, reveal, Fox Hunt and pounce on a separate practice
+  court. Training supplies Essence. The lane markers are for aiming, with no live victims.
+- Enter `.tour skip` in the player console to leave the queue or exit early. Use `.tour` to
+  replay. Joining the tour replaces your loadout. Finishing or leaving the active tour
+  returns you to ordinary Surface warmup.
+
+Groups of up to four start in arrival order. Later arrivals can play while waiting.
+The per-port `tour-15.seen` file beside the config stores one hashed account identifier per
+completion or explicit skip. Disconnecting mid-tour leaves it available on the next join.
+Set `enable_surface_tour: false` and restart to disable both automatic tours and replays.
+
+## Duels
+
 During Standard warmup, the zone menu lists Surface, HCZ/EZ, LCZ and **Duel / 1v1**.
 Select a zone and press Apply. `.duel` / `.1v1` also enter the protected viewing deck.
 The bundled arena uses native toys from the supplied model and sits 180 meters above Surface;

@@ -42,6 +42,10 @@ In bots-only mode you add the bots:
 
 Requires `bots_only: false`.
 
+**15.0 first join.** The [Surface tour](../BotRoundControl/README.md#150-first-join-tour)
+guides new arrivals through the two gates and gives them a private SCP-953 practice session
+with their group. Use `.tour skip` to opt out or `.tour` to replay.
+
 **Arenas and population.** Arena occupancy drives the managed bot population:
 
 - LCZ occupancy keeps at least one SCP bot.

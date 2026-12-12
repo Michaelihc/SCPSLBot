@@ -25,6 +25,7 @@ internal sealed partial class SurfaceTour
         {
             foreach (var visitor in group.Values.ToArray())
             {
+                if (!visitor.Valid) { Release(visitor, false); continue; }
                 Remember(visitor);
                 Release(visitor, true);
                 visitor.Player.SendBroadcast("15.0 导览结束 · 已返回热身 · 输入 .tour 重温", 5);
@@ -63,7 +64,9 @@ internal sealed partial class SurfaceTour
                 Release(visitor, true);
             }
         }
-        float duration = voice.Play(lesson.Clip, group.Values.Select(v => v.Player));
+        // Let the joining client settle and the native SCP-953 spawn line finish.
+        float delay = step switch { 0 => 2.5f, 3 => 4f, _ => 0.35f };
+        float duration = voice.Play(lesson.Clip, group.Values.Select(v => v.Player), delay);
         ends = Now + Mathf.Max(lesson.Seconds, duration + 1);
     }
 
@@ -111,11 +114,11 @@ internal sealed partial class SurfaceTour
             && hunt.IsHunting.FullyTrue;
         var (title, prompt) = step switch
         {
-            0 => ("A 门  /  客梯", "前往广播室入口  ·  " + TourRoute.Directions(player, route.Cassie)),
-            1 => ("广播室  /  桥上是核弹启动台，桥下是深坑", "前往 B 门  ·  " + TourRoute.Directions(player, route.GateB)),
+            0 => ("A 门  /  客梯", "上台阶，前往广播室卷帘门  ·  " + TourRoute.Directions(player, route.Cassie)),
+            1 => ("广播室  /  桥上是核弹启动台，桥下是深坑", "沿雪地绕到 B 门  ·  " + TourRoute.Directions(player, route.GateB)),
             2 => ("B 门  /  仓库与斜行货梯", "集合时说清门名  ·  下一站进入独立练习场"),
-            3 when ends - Now > 9 => ("SCP-953  /  寻找同伴", "留意 SCP 队友的轮廓  ·  队友也能认出伪装中的你"),
-            3 => ("SCP-953  /  混入人群", "Z 选择伪装  ·  人形可模仿使用物品  ·  伪装时按 V 就近说话"),
+            3 when ends - Now > 11 => ("SCP-953  /  寻找同伴", "留意 SCP 队友的轮廓  ·  队友也能认出伪装中的你"),
+            3 => ("SCP-953  /  混入人群", "按 Z 选择伪装  ·  人形可模仿使用物品  ·  伪装时按 V 就近说话"),
             4 => ("妖力  /  练习时已补满", "开局等待后，伪装恢复至 50%  ·  靠近人类或受伤可积攒更多"),
             5 => ("显形  /  50% 妖力起", revealed ? "已显形  ·  左键爪击  ·  对受诅咒的目标伤害更高" :
                 "长按 R 显形  ·  妖力超过 75% 时长按 F 魅惑并诅咒附近人类"),
@@ -133,6 +136,6 @@ internal sealed partial class SurfaceTour
     {
         string progress = time.Length == 0 ? "" : $"  ·  {step + 1}/{Lessons.Length}  ·  {time}";
         string text = $"<color=#87F3E0><b>{title}</b></color>\n{prompt}\n<size=18><color=#D8E1EC>15.0{progress}  ·  .tour skip 跳过</color></size>";
-        hints.Show(visitor.Player, new HintRequest(Tag, text, 1.5f, 0, 730, 25));
+        hints.Show(visitor.Player, new HintRequest(Tag, text, 1.5f, 0, 315, 26));
     }
 }

@@ -117,7 +117,7 @@ internal sealed class TourRoute
         Vector3 delta = Vector3.ProjectOnPlane(target - player.Position, Vector3.up);
         if (delta.magnitude < 4) return "已抵达 · 等待队友";
         float angle = Vector3.SignedAngle(Vector3.ProjectOnPlane(player.Camera.forward, Vector3.up), delta, Vector3.up);
-        string turn = Mathf.Abs(angle) > 140 ? "回头" : angle > 15 ? "向右" : angle < -15 ? "向左" : "直行";
+        string turn = Mathf.Abs(angle) > 140 ? "后方" : angle > 15 ? "右侧" : angle < -15 ? "左侧" : "前方";
         return $"{turn}  {Mathf.CeilToInt(delta.magnitude)} 米";
     }
 }

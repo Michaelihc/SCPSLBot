@@ -32,7 +32,7 @@ internal sealed class TourVoice
         speaker.Spawn();
     }
 
-    public float Play(string name, IEnumerable<Player> audience)
+    public float Play(string name, IEnumerable<Player> audience, float delay)
     {
         Timing.KillCoroutines(playback);
         using var stream = typeof(TourVoice).Assembly.GetManifestResourceStream("Tour." + name + ".frames")
@@ -41,13 +41,13 @@ internal sealed class TourVoice
         var packets = new List<byte[]>();
         while (stream.Position < stream.Length)
             packets.Add(reader.ReadBytes(reader.ReadByte()));
-        playback = Timing.RunCoroutine(StreamPackets(packets, audience));
-        return packets.Count * 0.01f;
+        playback = Timing.RunCoroutine(StreamPackets(packets, audience, delay));
+        return delay + packets.Count * 0.01f;
     }
 
-    private IEnumerator<float> StreamPackets(List<byte[]> packets, IEnumerable<Player> audience)
+    private IEnumerator<float> StreamPackets(List<byte[]> packets, IEnumerable<Player> audience, float delay)
     {
-        double next = Time.realtimeSinceStartupAsDouble + 0.35;
+        double next = Time.realtimeSinceStartupAsDouble + delay;
         foreach (byte[] data in packets)
         {
             while (Time.realtimeSinceStartupAsDouble < next) yield return Timing.WaitForOneFrame;

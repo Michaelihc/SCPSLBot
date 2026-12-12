@@ -13,7 +13,6 @@ using LabApi.Loader;
 using MEC;
 using PlayerRoles;
 using PlayerRoles.FirstPersonControl;
-using PlayerRoles.PlayableScps.Scp953;
 using SCPSLBot.Infrastructure;
 using SCPSLBot.Presentation;
 using UnityEngine;
@@ -38,6 +37,7 @@ internal sealed partial class SurfaceTour
     private float ends;
     private int step = -1;
     private bool blocked;
+    private bool historyUnavailable;
     private static float Now => Time.realtimeSinceStartup;
     private static bool Active => WarmupManager.Instance.IsStandardWarmup && Round.IsRoundInProgress;
 
@@ -67,7 +67,18 @@ internal sealed partial class SurfaceTour
     {
         hints = display;
         history = Path.Combine(plugin.GetConfigDirectory().FullName, "tour-15.seen");
-        if (File.Exists(history)) seen.UnionWith(File.ReadLines(history));
+        try
+        {
+            if (File.Exists(history)) seen.UnionWith(File.ReadLines(history));
+        }
+        catch (IOException ex) { DisableHistory(ex); }
+        catch (UnauthorizedAccessException ex) { DisableHistory(ex); }
+    }
+
+    private void DisableHistory(Exception error)
+    {
+        historyUnavailable = true;
+        Logger.Warn("[SurfaceTour] Cannot read tour history: " + error.Message);
     }
 
     internal bool Owns(ReferenceHub hub) => !ReferenceEquals(hub, null) && group.ContainsKey(hub);
@@ -114,7 +125,7 @@ internal sealed partial class SurfaceTour
         if (!WarmupManager.Instance.IsStandardWarmup || blocked || !WarmupParticipation.IsRealPlayer(ev.Player)
             || ev.Player.Role is RoleTypeId.Tutorial or RoleTypeId.Overwatch) return;
         var visitor = new Visitor(ev.Player);
-        if (!seen.Contains(visitor.Key)) Enqueue(visitor);
+        if (!historyUnavailable && !seen.Contains(visitor.Key) && HsmAdapter.Hints.IsReady) Enqueue(visitor);
     }
 
     private bool Enqueue(Visitor visitor)
@@ -128,7 +139,7 @@ internal sealed partial class SurfaceTour
     internal bool Command(Player player, bool skip, out string response)
     {
         response = "地表导览仅在标准热身期间开放。";
-        if (blocked || !Eligible(player) || !Active) return false;
+        if (blocked || !Eligible(player) || !Active || (!skip && !HsmAdapter.Hints.IsReady)) return false;
         var current = waiting.FirstOrDefault(v => ReferenceEquals(v.Player, player));
         if (skip)
         {
@@ -154,7 +165,7 @@ internal sealed partial class SurfaceTour
 
     private void Remember(Visitor visitor)
     {
-        if (!seen.Add(visitor.Key)) return;
+        if (!seen.Add(visitor.Key) || historyUnavailable) return;
         try { File.AppendAllText(history, visitor.Key + Environment.NewLine); }
         catch (Exception ex) { Logger.Warn("[SurfaceTour] Could not persist completion: " + ex.Message); }
     }
@@ -250,11 +261,15 @@ internal sealed partial class SurfaceTour
         }
         if (Now < nextUpdate) return;
         nextUpdate = Now + 0.5f;
+        int place = 0;
         foreach (var visitor in waiting.ToArray())
         {
-            if (Now >= visitor.ReadyAt && !visitor.Valid) Release(visitor, false);
-            else if (visitor.Valid)
-                Show(visitor, "15.0  ·  地表导览与 SCP-953 体验", $"第 {waiting.IndexOf(visitor) / BatchSize + 1} 组候场");
+            if (!visitor.Valid)
+            {
+                if (Now >= visitor.ReadyAt) Release(visitor, false);
+                continue;
+            }
+            Show(visitor, "地表导览与 SCP-953 体验", $"第 {place++ / BatchSize + 1} 组候场  ·  轮到你时将自动集合");
         }
         if (step < 0 && waiting.Count > 0 && Now >= waiting[0].ReadyAt)
         {
