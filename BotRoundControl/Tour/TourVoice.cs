@@ -15,6 +15,9 @@ namespace SCPSLBot.Warmup;
 // by a one-byte packet length. No runtime TTS service or audio decoder is needed.
 internal sealed class TourVoice
 {
+    // The same immutable Opus frames can be sent to many visitors. Playback
+    // timing and cancellation are still private to each listener.
+    private static readonly Dictionary<string, List<byte[]>> Clips = new();
     private SpeakerToy? speaker;
     private CoroutineHandle playback;
 
@@ -35,14 +38,20 @@ internal sealed class TourVoice
     public float Play(string name, Player player, float delay)
     {
         Timing.KillCoroutines(playback);
+        if (!Clips.TryGetValue(name, out var packets)) Clips.Add(name, packets = ReadClip(name));
+        playback = Timing.RunCoroutine(StreamPackets(packets, player, delay));
+        return delay + packets.Count * 0.01f;
+    }
+
+    private static List<byte[]> ReadClip(string name)
+    {
         using var stream = typeof(TourVoice).Assembly.GetManifestResourceStream("Tour." + name + ".frames")
             ?? throw new InvalidDataException("Missing tour narration: " + name);
         using var reader = new BinaryReader(stream);
         var packets = new List<byte[]>();
         while (stream.Position < stream.Length)
             packets.Add(reader.ReadBytes(reader.ReadByte()));
-        playback = Timing.RunCoroutine(StreamPackets(packets, player, delay));
-        return delay + packets.Count * 0.01f;
+        return packets;
     }
 
     private IEnumerator<float> StreamPackets(List<byte[]> packets, Player player, float delay)

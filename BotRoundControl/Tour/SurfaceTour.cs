@@ -8,6 +8,7 @@ using System.Text;
 using DuelArena;
 using InventorySystem.Items;
 using LabApi.Events.Arguments.PlayerEvents;
+using LabApi.Events.Arguments.ServerEvents;
 using LabApi.Events.Handlers;
 using LabApi.Features.Wrappers;
 using LabApi.Loader;
@@ -25,7 +26,6 @@ namespace SCPSLBot.Warmup;
 internal sealed partial class SurfaceTour
 {
     private const string Tag = "tour.15";
-    private const int BatchSize = 4;
     private readonly List<Visitor> waiting = new();
     private readonly Dictionary<ReferenceHub, Visitor> group = new(ManagedReferenceComparer<ReferenceHub>.Instance);
     private readonly Dictionary<string, float> replayAfter = new();
@@ -47,7 +47,8 @@ internal sealed partial class SurfaceTour
         internal readonly string UserId;
         internal readonly string Key;
         internal readonly float ReadyAt = Now + 3;
-        internal int Lane;
+        internal readonly TourPlace Place = new();
+        internal int Lane => Place.Seat;
         internal RoleTypeId? Assigning;
         internal readonly TourRoute Route = new();
         internal readonly TourVoice Voice = new();
@@ -98,11 +99,13 @@ internal sealed partial class SurfaceTour
         PlayerEvents.Spawning += Spawning;
         PlayerEvents.Hurting += Hurting;
         PlayerEvents.Hurt += Hurt;
+        PlayerEvents.Dying += Dying;
         PlayerEvents.UsedItem += UsedItem;
         PlayerEvents.DroppingItem += DroppingItem;
         PlayerEvents.PickingUpItem += PickingUp;
         PlayerEvents.PickingUpArmor += PickingUpArmor;
         PlayerEvents.Escaping += Escaping;
+        ServerEvents.CassieQueuingScpTermination += Announcing;
         ServerEvents.RoundRestarted += Restart;
         WarmupManager.Instance.ModeChanged += ModeChanged;
         pump = Timing.RunCoroutine(Pump());
@@ -118,11 +121,13 @@ internal sealed partial class SurfaceTour
         PlayerEvents.Spawning -= Spawning;
         PlayerEvents.Hurting -= Hurting;
         PlayerEvents.Hurt -= Hurt;
+        PlayerEvents.Dying -= Dying;
         PlayerEvents.UsedItem -= UsedItem;
         PlayerEvents.DroppingItem -= DroppingItem;
         PlayerEvents.PickingUpItem -= PickingUp;
         PlayerEvents.PickingUpArmor -= PickingUpArmor;
         PlayerEvents.Escaping -= Escaping;
+        ServerEvents.CassieQueuingScpTermination -= Announcing;
         ServerEvents.RoundRestarted -= Restart;
         WarmupManager.Instance.ModeChanged -= ModeChanged;
         Reset(true);
@@ -150,11 +155,25 @@ internal sealed partial class SurfaceTour
         response = "地表导览仅在标准热身期间开放。";
         if (blocked || !Eligible(player) || !Active || (action != "skip" && !HsmAdapter.Hints.IsReady)) return false;
         var current = waiting.FirstOrDefault(v => ReferenceEquals(v.Player, player));
+        if (action == "done")
+        {
+            response = "请先进入金色或红色训练场。";
+            if (!group.TryGetValue(player.ReferenceHub, out var active) || !InPool(active)) return false;
+            active.FinishRequested = true;
+            response = "本次训练即将结束。";
+            return true;
+        }
         if (action == "953")
         {
             response = "已在进行 SCP-953 练习。";
             if (group.TryGetValue(player.ReferenceHub, out var active))
             {
+                if (InPool(active))
+                {
+                    active.ReturnRequested = true;
+                    response = "即将返回展厅。";
+                    return true;
+                }
                 if (active.Step != Lesson.Surface) return false;
                 active.PracticeOnly = true;
                 response = "即将进入 SCP-953 展厅。";
@@ -222,23 +241,31 @@ internal sealed partial class SurfaceTour
     {
         if (!group.TryGetValue(ev.Player.ReferenceHub, out var visitor) || visitor.Assigning != ev.Role.RoleTypeId) return;
         if (visitor.Assigning == RoleTypeId.Scientist) ev.SetSpawnpoint(gallery.Seat(visitor.Lane));
-        else if (visitor.Assigning == RoleTypeId.Scp953) ev.SetSpawnpoint(visitor.Route.Start);
+        else if (visitor.Assigning is RoleTypeId.Scp953 or RoleTypeId.FacilityGuard) ev.SetSpawnpoint(visitor.Route.Start);
         else ev.SetSpawnpoint(visitor.Route.Entrance);
+    }
+
+    private void Announcing(CassieQueuingScpTerminationEventArgs ev)
+    {
+        if (poolActors.ContainsKey(ev.Player.ReferenceHub)) ev.IsAllowed = false;
     }
 
     private void Hurting(PlayerHurtingEventArgs ev)
     {
         var target = ev.Player.ReferenceHub;
         var attacker = ev.Attacker?.ReferenceHub;
+        if (attacker != null && AllowPoolHit(attacker, target, ev.DamageHandler)) return;
         if (attacker != null && group.TryGetValue(attacker, out var visitor)
             && visitor.OwnsTarget(target)
             && ev.DamageHandler is Scp953DamageHandler damage
             && AllowsHit(visitor, target, damage)) return;
-        if (ReferenceEquals(performer, target) || Owns(target) || (attacker != null && Owns(attacker)) || group.Values.Any(v => v.OwnsTarget(target)))
+        if (ReferenceEquals(performer, target) || poolActors.ContainsKey(target) || (attacker != null && poolActors.ContainsKey(attacker))
+            || Owns(target) || (attacker != null && Owns(attacker)) || group.Values.Any(v => v.OwnsTarget(target)))
             ev.IsAllowed = false;
     }
     private void Hurt(PlayerHurtEventArgs ev)
     {
+        if (poolActors.TryGetValue(ev.Player.ReferenceHub, out var actor)) actor.ReactUntil = Now + 1.75f;
         if (ev.Attacker != null && group.TryGetValue(ev.Attacker.ReferenceHub, out var v)
             && v.Step == Lesson.Slash && v.OwnsTarget(ev.Player.ReferenceHub)
             && ev.DamageHandler is Scp953DamageHandler { DamageType: Scp953DamageType.Slash })
@@ -256,7 +283,7 @@ internal sealed partial class SurfaceTour
 
     private void DroppingItem(PlayerDroppingItemEventArgs ev)
     {
-        if (group.TryGetValue(ev.Player.ReferenceHub, out var v) && v.KitSerial != 0 && ev.Item.Serial == v.KitSerial)
+        if (group.TryGetValue(ev.Player.ReferenceHub, out var v) && (v.Pool != null || (v.KitSerial != 0 && ev.Item.Serial == v.KitSerial)))
             ev.IsAllowed = false;
     }
 
@@ -286,6 +313,7 @@ internal sealed partial class SurfaceTour
             EndExploration(visitor);
             visitor.Voice.Close();
             ClearKit(visitor);
+            LeavePool(visitor);
             ClearTarget(visitor);
             visitor.Route.Clear();
             ClearUnusedScenery();
@@ -332,6 +360,7 @@ internal sealed partial class SurfaceTour
         }
         if (group.Count == 0 && waiting.Count == 0) return;
         Perform();
+        UpdatePools();
         bool refresh = Now >= nextUpdate;
         if (refresh) nextUpdate = Now + 0.25f;
         foreach (var visitor in group.Values.ToArray())
@@ -345,8 +374,14 @@ internal sealed partial class SurfaceTour
             }
         }
         ClearUnusedScenery();
-        if (!refresh) return;
-        int place = 0;
+        if (refresh) Admit();
+        AddDummies();
+    }
+
+    private void Admit()
+    {
+        // Spread simultaneous first joins over several HUD and spawn updates.
+        int place = 0, admitted = 0;
         foreach (var visitor in waiting.ToArray())
         {
             if (!visitor.Valid)
@@ -354,18 +389,26 @@ internal sealed partial class SurfaceTour
                 if (Now >= visitor.ReadyAt) Release(visitor, false);
                 continue;
             }
-            if (group.Count >= BatchSize || Now < visitor.ReadyAt)
+            if (Now < visitor.ReadyAt || admitted >= 4 || !visitor.Place.Reserve(group.Values.Select(v => v.Place), Activity.Visit))
             {
                 Show(visitor, "地表导览与 SCP-953 体验", $"排队中  ·  第 {++place} 位");
                 continue;
             }
             waiting.Remove(visitor);
-            visitor.Lane = Enumerable.Range(0, BatchSize).First(i => group.Values.All(v => v.Lane != i));
             group.Add(visitor.Hub, visitor);
-            visitor.Route.Prepare(visitor.Lane);
-            visitor.Voice.Open();
-            replayAfter[visitor.UserId] = Now + 90;
-            Begin(visitor);
+            admitted++;
+            try
+            {
+                visitor.Route.Prepare(visitor.Lane);
+                visitor.Voice.Open();
+                Begin(visitor);
+                replayAfter[visitor.UserId] = Now + 90;
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("[SurfaceTour] Admission failed: " + ex);
+                Release(visitor, true);
+            }
         }
     }
 }

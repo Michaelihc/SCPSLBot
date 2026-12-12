@@ -1,0 +1,198 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CustomPlayerEffects;
+using InventorySystem.Items;
+using LabApi.Events.Arguments.PlayerEvents;
+using LabApi.Features.Wrappers;
+using PlayerRoles;
+using PlayerRoles.PlayableScps.Scp953;
+using PlayerStatsSystem;
+using SCPSLBot.Infrastructure;
+using UnityEngine;
+using Logger = LabApi.Features.Console.Logger;
+using Grapple = PlayerRoles.PlayableScps.Scp953.Scp953GrapplePhysicsSimulator;
+
+namespace SCPSLBot.Warmup;
+
+internal sealed partial class SurfaceTour
+{
+    private sealed partial class Visitor
+    {
+        internal Pool? Pool;
+        internal bool ReturnRequested, FinishRequested, Down;
+        internal int Kills;
+    }
+
+    private sealed class Pool
+    {
+        internal readonly PracticeRoom Room;
+        internal readonly List<Visitor> Members = new(TourPlace.PoolSize);
+        internal readonly List<Actor> Actors = new();
+        internal int ActorLimit => Room.Guard ? 1 : TourPlace.PoolSize;
+        internal bool NeedsActor => Actors.Count < ActorLimit;
+        internal readonly int Number;
+        internal Pool(TourPlace place)
+        {
+            Number = place.Room + 1;
+            Room = new PracticeRoom(place.Activity, place.Room);
+        }
+    }
+
+    private readonly Dictionary<(Activity, int), Pool> pools = new();
+    private readonly Dictionary<ReferenceHub, Actor> poolActors = new(ManagedReferenceComparer<ReferenceHub>.Instance);
+
+    private static bool InPool(Visitor v) => v.Step is Lesson.Sandbox or Lesson.Defend;
+
+    private void JoinPool(Visitor v)
+    {
+        var key = (v.Place.Activity, v.Place.Room);
+        bool create = !pools.TryGetValue(key, out var pool);
+        if (create) pools.Add(key, pool = new Pool(v.Place));
+        v.Pool = pool!;
+        pool!.Members.Add(v);
+        v.Route.SetStart(pool.Room.Start(v.Place.Station));
+        if (create) pool.Room.Open(pool.Number, (player, point) =>
+        {
+            if (Active && group.TryGetValue(player.ReferenceHub, out var visitor) && visitor.Valid
+                && ReferenceEquals(player, visitor.Player) && ReferenceEquals(visitor.Pool, pool)
+                && InPool(visitor) && Vector3.Distance(player.Position, point) <= 3)
+                visitor.ReturnRequested = true;
+        });
+    }
+
+    private void LeavePool(Visitor v)
+    {
+        if (v.Pool is not { } pool) return;
+        v.Pool = null;
+        if (v.Hub != null && !v.Player.IsDestroyed && v.Player.Role == RoleTypeId.FacilityGuard)
+        {
+            v.Player.DisableEffect<Hexed>();
+            v.Player.DisableEffect<Concussed>();
+            v.Player.DisableEffect<Flashed>();
+        }
+        pool.Members.Remove(v);
+        if (pool.Members.Count == 0)
+        {
+            pools.Remove((v.Place.Activity, v.Place.Room));
+            foreach (var actor in pool.Actors) RemoveActor(actor);
+            pool.Room.Clear();
+        }
+        else if (v.Hub != null)
+        {
+            foreach (var actor in pool.Actors)
+                if (actor.Hub != null && Grapple.Instances.Any(g => g != null && g.IsDragged
+                    && g.AttackerNetId == v.Hub.netId && g.VictimAliveNetId == actor.Hub.netId))
+                    RetireBody(actor.Hub);
+        }
+        v.Place.LeavePractice();
+    }
+
+    private void UpdatePools()
+    {
+        foreach (var pool in pools.Values.ToArray())
+        {
+            try { UpdateActors(pool); }
+            catch (Exception ex) { ClosePool(pool, ex); }
+        }
+    }
+
+    private void ClosePool(Pool pool, Exception ex)
+    {
+        Logger.Error("[SurfaceTour] Practice room unavailable: " + ex);
+        foreach (var member in pool.Members.ToArray()) Release(member, true);
+    }
+
+    private static bool InFight(Visitor v) => v.Step == Lesson.Defend && !v.Down && v.Valid
+        && v.Player.Role == RoleTypeId.FacilityGuard && v.Pool is { } pool
+        && pool.Room.Inside(v.Player.Position) && v.Player.Position.z >= pool.Room.Line;
+
+    private bool AllowPoolHit(ReferenceHub attacker, ReferenceHub target, DamageHandlerBase damage)
+    {
+        if (group.TryGetValue(attacker, out var v) && poolActors.TryGetValue(target, out var actor)
+            && ReferenceEquals(v.Pool, actor.Pool))
+            return (v.Step == Lesson.Sandbox && damage is Scp953DamageHandler)
+                || (InFight(v) && damage is FirearmDamageHandler);
+        return poolActors.TryGetValue(attacker, out actor) && group.TryGetValue(target, out v)
+            && ReferenceEquals(v.Pool, actor.Pool) && InFight(v) && damage is Scp953DamageHandler;
+    }
+
+    private void Dying(PlayerDyingEventArgs ev)
+    {
+        if (ev.Attacker == null) return;
+        if (poolActors.TryGetValue(ev.Attacker.ReferenceHub, out var fox)
+            && group.TryGetValue(ev.Player.ReferenceHub, out var guard)
+            && guard.Step == Lesson.Defend && ReferenceEquals(guard.Pool, fox.Pool))
+        {
+            // A training knockout never hands the visitor to the warmup respawner.
+            ev.IsAllowed = false;
+            guard.Player.Health = 100;
+            guard.Down = true;
+        }
+        else if (ev.IsAllowed && poolActors.TryGetValue(ev.Player.ReferenceHub, out var actor)
+            && group.TryGetValue(ev.Attacker.ReferenceHub, out var v) && ReferenceEquals(v.Pool, actor.Pool))
+            v.Kills++;
+    }
+
+    private void ResetParticipant(Visitor v)
+    {
+        v.Down = false;
+        var p = v.Player;
+        if (v.Place.Activity == Activity.Guard)
+        {
+            Assign(v, RoleTypeId.FacilityGuard);
+            p.Health = 100;
+            p.DisableEffect<SpawnProtected>();
+            p.CurrentItem = p.AddItem(ItemType.GunE11SR) ?? throw new InvalidOperationException("Practice kit unavailable.");
+            p.SetAmmo(ItemType.Ammo556x45, 180);
+        }
+        else Assign(v, RoleTypeId.Scp953);
+        FaceStart(v);
+    }
+
+    private void ObservePool(Visitor v, bool refresh)
+    {
+        var pool = v.Pool!;
+        var p = v.Player;
+        bool guard = pool.Room.Guard;
+        if (v.Down || !pool.Room.Inside(p.Position))
+        {
+            ResetParticipant(v);
+            v.Feedback = "已回到起点";
+            v.FeedbackUntil = Now + 2;
+        }
+        if (v.ReturnRequested || v.FinishRequested)
+        {
+            if (Grapple.TryGetDraggedInstance(v.Hub, out _))
+            {
+                Show(v, "训练场", "擒抱结束后即可离开");
+                return;
+            }
+            if (v.FinishRequested)
+            {
+                FaceStart(v);
+                Enter(v, Lesson.Finish, "");
+                v.Voice.Close();
+                v.VoiceEnds = Now + 4;
+                return;
+            }
+            v.ReturnRequested = false;
+            v.Kills = 0;
+            v.FeedbackUntil = 0;
+            LeavePool(v);
+            EnterGallery(v);
+            return;
+        }
+        if (!guard && p.RoleBase is Scp953Role fox) Refill(v, fox);
+        if (!refresh) return;
+        string title = guard ? "警卫  /  对手是 953 假人" : "扮演 953  /  科学家是假人";
+        string info = guard
+            ? InFight(v) ? "红线后可休整  ·  倒下后回到起点" : "跨过红线开始对抗  ·  线后双方无法造成伤害"
+            : "Z 伪装  ·  R 切换形态  ·  C 狐狩  ·  左键爪击";
+        if (Now < v.FeedbackUntil) info = v.Feedback;
+        string footer = "假人自动重生  ·  .tour 953 返回展厅  ·  .tour done 完成  ·  .tour retry 重置";
+        if (v.Deadline - Now < 45) footer = $"剩余 {Mathf.CeilToInt(v.Deadline - Now)} 秒  ·  " + footer;
+        Show(v, $"{title}  ·  玩家 {pool.Members.Count}/{TourPlace.PoolSize}  ·  击杀 {v.Kills}", info, footer);
+    }
+}

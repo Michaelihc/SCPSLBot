@@ -44,9 +44,11 @@ Requires `bots_only: false`.
 
 **15.0 first join.** The [Surface tour](../BotRoundControl/README.md#150-first-join-tour)
 lets new arrivals explore on foot or fly with Left Alt. Stay in the gold circle for
-three seconds to enter the shared SCP-953 gallery. Hold E at a gold pedestal for free
-practice or a teal one for the control exercises. Use `.tour retry` to reset, `.tour skip`
-to opt out, `.tour` to replay or `.tour 953` to go straight to the gallery.
+three seconds to enter the shared SCP-953 gallery. Hold E at a gold pedestal to play
+as SCP-953, red to face a training SCP-953 as a guard, or teal for individual lessons.
+The group rooms have five places each and respawning dummies. Use `.tour 953` to
+reach the gallery or switch groups, `.tour done` to finish group practice, `.tour retry`
+to reset, `.tour skip` to opt out and `.tour` to replay.
 
 **Arenas and population.** Arena occupancy drives the managed bot population:
 

@@ -13,6 +13,7 @@ internal class TourScenery
     protected static readonly Color Slate = new Color32(54, 72, 93, 255);
     protected static readonly Color Steel = new Color32(28, 40, 56, 255);
     protected static readonly Color Teal = new Color32(63, 232, 214, 255);
+    protected static readonly Color Red = new Color32(255, 78, 71, 255);
     protected static readonly Color Gold = new Color32(255, 172, 54, 255);
     protected Vector3 Origin;
     private readonly List<AdminToy> toys = new();

@@ -34,10 +34,13 @@ function Save-TourState([string]$Name) {
     if (Test-Path -LiteralPath $command) { throw 'Another fixture command is pending.' }
     [IO.File]::WriteAllText($command, 'status')
 }
+function Get-TourStep {
+    Get-Content -LiteralPath $run.serverLog -Tail 180 | Where-Object { $_ -match '\[SurfaceTour\]' } | Select-Object -Last 1
+}
 function Wait-TourStep([string]$Stage, [int]$Seconds=12) {
     $end = [DateTime]::UtcNow.AddSeconds($Seconds)
     do {
-        $latest = Get-Content -LiteralPath $run.serverLog -Tail 180 | Where-Object { $_ -match '\[SurfaceTour\]' } | Select-Object -Last 1
+        $latest = Get-TourStep
         if ($latest -match 'failed|unavailable') { throw $latest }
         if ($latest -match "\[SurfaceTour\] $Stage ") { Write-Output "$Stage $(Get-Date -Format HH:mm:ss)"; return }
         Start-Sleep -Milliseconds 100
@@ -46,7 +49,7 @@ function Wait-TourStep([string]$Stage, [int]$Seconds=12) {
     throw "Expected $Stage, got $latest"
 }
 
-function Invoke-ScientistApproach {
+function Invoke-TourApproach([switch]$Pedestal) {
     # The middle scientist stands at z = -4. Stop within Slash range even when
     # frame time changes between the initial approach and the curse.
     $command = Join-Path $run.labApi 'fixture-command.txt'
@@ -61,16 +64,22 @@ function Invoke-ScientistApproach {
             Start-Sleep -Milliseconds 100
             $states = @(Select-String -LiteralPath $run.serverLog -SimpleMatch 'OFFICIAL15 fixture state:')
         } until ($states.Count -gt $before -or [DateTime]::UtcNow -gt $end)
-        if ($states.Count -le $before -or $states[-1].Line -notmatch 'position=\([^,]+,[^,]+,\s*([-\d.]+)\)') {
+        if ($states.Count -le $before -or $states[-1].Line -notmatch 'position=\(([-\d.]+),[^,]+,\s*([-\d.]+)\)') {
             throw 'Missing practice position.'
         }
-        $distance = -5.4 - [double]$Matches[1]
-        if ([Math]::Abs($distance) -lt 0.45) { return }
-        $key = if ($distance -gt 0) { 119 } else { 115 }
+        if ($Pedestal) {
+            # On a fresh profile, seat zero faces the left gold pedestal.
+            $distance = 86.25 - [double]$Matches[1]
+            $key = if ($distance -gt 0) { 100 } else { 97 }
+        } else {
+            $distance = -5.4 - [double]$Matches[2]
+            $key = if ($distance -gt 0) { 119 } else { 115 }
+        }
+        if ([Math]::Abs($distance) -lt 0.36) { return }
         $frames = [int][Math]::Clamp([Math]::Abs($distance)*$fps/5, 2, 30)
         $fps = (Invoke-LabInput @{frames=$frames+4; inputFrames=$frames; keys=@($key)}).observedFps
     }
-    throw 'Unable to approach the middle scientist.'
+    throw 'Unable to reach the interaction point.'
 }
 
 function Invoke-GuardTrial([string]$Name, [int]$Choice) {
@@ -88,42 +97,40 @@ function Invoke-GuardTrial([string]$Name, [int]$Choice) {
     ) }
     Wait-TourStep Drag 3
     Start-Sleep -Milliseconds 300
-    # Keep the drag and choice in one input sequence. Saving a screenshot
-    # between them can consume the rest of the six-second grapple.
-    $walk = [int][Math]::Clamp(1.9*$charge.observedFps,5,110)
-    Invoke-LabInput @{ frames=($walk+6); keyFrames=@(
-        @{key=119; start=0; end=$walk}, @{key=$Choice; start=($walk+1); end=($walk+4)}
-    ) } | Out-Null
-    Wait-TourStep Steal 2
+    # The frame rate can change sharply when the grapple camera takes over.
+    # Keep moving in short bursts until the server observes the stripe crossing.
+    $fps = $charge.observedFps
+    $until = [DateTime]::UtcNow.AddSeconds(5)
+    do {
+        $walk = [int][Math]::Clamp(0.48*$fps, 3, 19)
+        $fps = (Invoke-LabInput @{ frames=$walk+1; inputFrames=$walk; keys=@(119) }).observedFps
+        $step = Get-Content -LiteralPath $run.serverLog -Tail 100 |
+            Where-Object { $_ -match '\[SurfaceTour\]' } | Select-Object -Last 1
+        if ($step -match '\[SurfaceTour\] Steal ') { break }
+        if ($step -notmatch '\[SurfaceTour\] Drag ') { throw "Lost grapple before crossing the line. $step" }
+    } while ([DateTime]::UtcNow -lt $until)
+    if ($step -notmatch '\[SurfaceTour\] Steal ') { throw 'Grapple did not cross the line in time.' }
+    Send-TourKey $Choice 3 5
     Save-TourState "$Name-line"
 }
 
 Start-BetaRecording -Name 'trial' -Audio | Out-Null
 try {
-    # Use the player console to enter the same practice lane directly.
+    # Use the player console to enter the shared showcase.
     Invoke-LabInput @{frames=10; inputFrames=2; keys=@(96)} | Out-Null
     & "$Harness/experiments/beta15/console-text.ps1" -Profile $run.clientProfile -Text '.tour 953' | Out-Null
     Invoke-LabInput @{frames=12; inputFrames=2; keys=@(13)} | Out-Null
     Invoke-LabInput @{frames=8; inputFrames=2; keys=@(96)} | Out-Null
-    Wait-TourStep Watch
-    Wait-TourStep Approach
+    Wait-TourStep Gallery
     Start-Sleep -Seconds 3
-    # Replay the observation while the disguised dummy is still present.
-    Send-TourKey 96 2 10
-    & "$Harness/experiments/beta15/console-text.ps1" -Profile $run.clientProfile -Text '.tour retry' | Out-Null
-    Send-TourKey 13 2 12
-    Send-TourKey 96 2 8
-    Wait-TourStep Watch
-    Start-Sleep -Seconds 2
     Save-TourState observer
-    Wait-TourStep Approach
-    Start-Sleep -Seconds 4
+    Start-Sleep -Seconds 5
     Save-TourState colleague
-    Send-TourKey 119 56 60
-    Wait-TourStep Retreat
-    Start-Sleep -Seconds 2
-    Save-TourState revealed
-    Send-TourKey 115 66 70
+    Invoke-TourApproach -Pedestal
+    Invoke-LabInput @{frames=14; inputFrames=10; dy=-0.96} | Out-Null
+    Save-TourState teal
+    $hold = [int][Math]::Clamp((Invoke-LabInput @{frames=10}).observedFps * 1.25, 16, 100)
+    Send-TourKey 101 $hold ($hold+3)
     Wait-TourStep Mask
     Start-Sleep -Seconds 6
     # A completed SCP-173 disguise must not unlock the scientist exercise.
@@ -153,11 +160,16 @@ try {
     Wait-TourStep Bewitch
     Start-Sleep -Seconds 5
     Save-TourState group
-    Invoke-ScientistApproach
+    Invoke-TourApproach
     Save-TourState scientist
     $fps = (Invoke-LabInput @{frames=10}).observedFps
     $hold = [int][Math]::Clamp($fps*2.6, 45, 140)
     Send-TourKey 102 $hold ($hold+3)
+    # Frame rate can rise after the approach, shortening the first hold.
+    Start-Sleep -Milliseconds 450
+    if ((Get-TourStep) -match '\[SurfaceTour\] Bewitch ') {
+        Send-TourKey 102 135 138
+    }
     Wait-TourStep Slash
     Start-Sleep -Milliseconds 1250
     Save-TourState hexed

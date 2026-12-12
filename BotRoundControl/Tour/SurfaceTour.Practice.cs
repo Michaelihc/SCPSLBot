@@ -26,8 +26,6 @@ internal sealed partial class SurfaceTour
         internal bool OwnsTarget(ReferenceHub hub) => Targets.Any(t => ReferenceEquals(t, hub));
         internal ushort KitSerial;
         internal bool Mimicked;
-        internal bool ClearedRange;
-        internal int Kills => Targets.Count(t => t != null && !t.IsAlive());
         internal Grapple? Hold;
         internal float CaughtAt, CaughtZ;
         internal float Line => Route.Start.z + 11;
@@ -45,7 +43,6 @@ internal sealed partial class SurfaceTour
         target != null && target.playerEffectsController.GetEffect<Hexed>().IsEnabled;
 
     private static bool AllowsHit(Visitor v, ReferenceHub target, Scp953DamageHandler hit) =>
-        v.Step == Lesson.Sandbox ||
         (v.Step is Lesson.Pounce or Lesson.Drag or Lesson.Steal && hit.DamageType == Scp953DamageType.Grappled) ||
         (v.Step == Lesson.Slash && hit.DamageType == Scp953DamageType.Slash && HexedTarget(target));
 
@@ -73,19 +70,8 @@ internal sealed partial class SurfaceTour
     {
         ClearTarget(v);
         FaceStart(v);
-        int count = role == RoleTypeId.Scientist ? 3 : 1;
-        for (int i = 0; i < count; i++)
-        {
-            if (!TourRoute.Supported(TargetPoint(v, i))) throw new InvalidOperationException("Target position unavailable.");
-            string name = role == RoleTypeId.FacilityGuard ? (v.LastTrial ? "警卫 02" : "警卫 01")
-                : i switch { 1 => "陈博士", 2 => "何博士", _ => "林博士" };
-            var dummy = DummyUtils.SpawnDummy(name);
-            if (dummy == null) throw new InvalidOperationException("Dummy unavailable.");
-            v.Targets.Add(dummy);
-        }
-        // Let Mirror finish advertising the new hub and its stats before changing role.
         v.PendingRole = role;
-        v.TargetReady = Now + 0.5f;
+        v.TargetReady = Now;
         v.Jumped = false;
         v.Slashed = false;
         v.ResolvedAt = 0;
@@ -93,6 +79,22 @@ internal sealed partial class SurfaceTour
 
     private static Vector3 TargetPoint(Visitor v, int index) => v.Route.Start +
         new Vector3(index switch { 1 => -1.55f, 2 => 1.55f, _ => 0 }, 0, 6);
+
+    private static void AddTargets(Visitor v)
+    {
+        var role = v.PendingRole!.Value;
+        int count = role == RoleTypeId.Scientist ? 3 : 1;
+        for (int i = 0; i < count; i++)
+        {
+            if (!TourRoute.Supported(TargetPoint(v, i))) throw new InvalidOperationException("Target position unavailable.");
+            string name = role == RoleTypeId.FacilityGuard ? (v.LastTrial ? "警卫 02" : "警卫 01")
+                : i switch { 1 => "陈博士", 2 => "何博士", _ => "林博士" };
+            var dummy = DummyUtils.SpawnDummy("假人 · " + name);
+            if (dummy == null) throw new InvalidOperationException("Dummy unavailable.");
+            v.Targets.Add(dummy);
+        }
+        v.TargetReady = Now + 0.5f;
+    }
 
     private static void SpawnTarget(Visitor v)
     {
@@ -116,35 +118,34 @@ internal sealed partial class SurfaceTour
     private static void ClearTarget(Visitor v)
     {
         var hub = v.Target;
-        var hold = v.Hold;
         v.PendingRole = null;
         v.Hold = null;
         if (ReferenceEquals(hub, null)) return;
-        // Free practice can produce several grapples. Retire only simulations
-        // whose victim belongs to this lane, including a mid-contact skip.
-        foreach (var simulation in Grapple.Instances.Where(g => g != null &&
-            (ReferenceEquals(g, hold) || v.Targets.Any(t => t != null && t.netId == g.VictimAliveNetId))).ToArray())
+        foreach (var target in v.Targets)
+        {
+            if (target == null) continue;
+            RetireBody(target);
+            NetworkServer.Destroy(target.gameObject);
+        }
+        v.Targets.Clear();
+    }
+
+    private static void RetireBody(ReferenceHub target)
+    {
+        foreach (var simulation in Grapple.Instances.Where(g => g != null && target.netId == g.VictimAliveNetId).ToArray())
         {
             if (simulation.IsDragged) simulation.VictimsFate = Grapple.Fate.Abandoned;
             Grapple.Instances.Remove(simulation);
             UnityEngine.Object.Destroy(simulation.gameObject);
         }
-        foreach (var body in Ragdoll.List.Where(r => !r.IsDestroyed && v.OwnsTarget(r.Base.Info.OwnerHub)).ToArray())
+        foreach (var body in Ragdoll.List.Where(r => !r.IsDestroyed && ReferenceEquals(target, r.Base.Info.OwnerHub)).ToArray())
             body.Destroy();
-        foreach (var target in v.Targets)
-            if (target != null) NetworkServer.Destroy(target.gameObject);
-        v.Targets.Clear();
     }
 
     private static void ResetTrial(Visitor v, string reason, string clip)
     {
         v.Feedback = reason;
         v.FeedbackUntil = Now + 3;
-        if (v.Step == Lesson.Sandbox)
-        {
-            PlaceTarget(v, RoleTypeId.Scientist);
-            return;
-        }
         if (v.Step == Lesson.Mimic)
         {
             ClearKit(v);
@@ -159,36 +160,21 @@ internal sealed partial class SurfaceTour
             v.Player.RoleBase is Scp953Role { FullyRevealed: true } ? Lesson.Hunt : Lesson.Reveal, clip);
     }
 
-    private static void Practice(Visitor v, Scp953Role fox)
+    private static void Refill(Visitor v, Scp953Role fox)
     {
-        if (!v.Route.Inside(v.Player.Position)) { FaceStart(v); return; }
         if (fox.FullyDisguised && v.KitSerial == 0 && v.Player.Items.Any()) v.Player.ClearInventory();
         if (v.Hub.playerStats.TryGetModule<EssenceStat>(out var essence) && (fox.FullyDisguised || essence.CurValue < 50))
             essence.CurValue = essence.MaxValue;
+    }
 
-        // SpawnDummy advertises its hub to every existing disguise controller.
-        // Wait for the first native Update to commit the queued reveal.
-        if (v.Step == Lesson.Sandbox && v.Targets.Count == 0)
-        {
-            if (fox.SubroutineModule.TryGetSubroutine<Scp953DisguiseController>(out var forms)
-                && forms.CurrentDisguise != null) PlaceTarget(v, RoleTypeId.Scientist);
-            return;
-        }
+    private static void Practice(Visitor v, Scp953Role fox)
+    {
+        if (!v.Route.Inside(v.Player.Position)) { FaceStart(v); return; }
+        Refill(v, fox);
         if (v.Targets.Any(t => t == null)) { ResetTrial(v, "目标已重置", ""); return; }
         if (v.PendingRole.HasValue)
         {
-            if (Now >= v.TargetReady) SpawnTarget(v);
-            return;
-        }
-        if (v.Step == Lesson.Sandbox)
-        {
-            if (v.Kills == 3 && !Grapple.TryGetDraggedInstance(v.Hub, out _))
-            {
-                v.ClearedRange = true;
-                ClearTarget(v);
-                Enter(v, Lesson.Finish, "");
-                v.VoiceEnds = Now + 4;
-            }
+            if (v.Targets.Count > 0 && Now >= v.TargetReady) SpawnTarget(v);
             return;
         }
         if (v.Step == Lesson.Mask)

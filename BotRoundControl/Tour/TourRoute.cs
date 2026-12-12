@@ -25,12 +25,12 @@ internal sealed class TourRoute : TourScenery
 
     public void Prepare(int lane)
     {
-        Origin = new Vector3(90 + 40 * lane, 480, 0);
+
         var gateA = Resolve("SZ_GATE_A");
 
         // Surveyed standing positions on the approach. Keep the native door
         // position as a fallback if the road is obstructed on this server.
-        Entrance = lane switch
+        Entrance = (lane % 4) switch
         {
             1 => new Vector3(-17.339f, 302.153f, -2.705f),
             2 => new Vector3(-15.305f, 301.985f, -2.705f),
@@ -40,8 +40,11 @@ internal sealed class TourRoute : TourScenery
         if (!Supported(Entrance)) Entrance = gateA;
     }
 
+    public void SetStart(Vector3 start) => Origin = start - new Vector3(0, 1, -10);
+
     public void OpenLane(int lane)
     {
+        Origin = new Vector3(90 + 40 * lane, 480, 0);
         Waypoint(new Vector3(20, 30, 40));
         Block(new(0, -0.25f, 0), new(12, 0.5f, 30), Slate);
         foreach (int side in new[] { -1, 1 })

@@ -3,7 +3,6 @@ using System;
 using System.Linq;
 using LabApi.Features.Wrappers;
 using Mirror;
-using NetworkManagerUtils.Dummies;
 using PlayerRoles;
 using PlayerRoles.PlayableScps.Scp953;
 using PlayerRoles.PlayableScps.Scp953.Disguises;
@@ -26,8 +25,7 @@ internal sealed partial class SurfaceTour
         {
             galleryOpen = true;
             gallery.Open(SelectPedestal);
-            performer = DummyUtils.SpawnDummy("林博士");
-            changeAt = Now + 0.5f;
+            changeAt = Now;
         }
         // Leave one physics step for the floor and the shared waypoint to register.
         Enter(v, Lesson.Arriving, "");
@@ -47,7 +45,7 @@ internal sealed partial class SurfaceTour
     private void Perform()
     {
         if (!galleryOpen || Now < changeAt) return;
-        if (performer == null) throw new InvalidOperationException("SCP-953 exhibit unavailable.");
+        if (performer == null) return;
         if (performer.roleManager.CurrentRole is not Scp953Role fox)
         {
             if (!TourRoute.Supported(gallery.Stage)) throw new InvalidOperationException("Display plinth unavailable.");
@@ -70,13 +68,13 @@ internal sealed partial class SurfaceTour
         changeAt = Now + 5;
     }
 
-    private void SelectPedestal(Player player, bool sandbox, Vector3 point)
+    private void SelectPedestal(Player player, Activity activity, Vector3 point)
     {
         if (!Active || !group.TryGetValue(player.ReferenceHub, out var v) || !ReferenceEquals(player, v.Player)
             || !v.Valid || v.Step != Lesson.Gallery || v.Selection.HasValue || Now >= v.Deadline
             || player.Role != RoleTypeId.Scientist || !gallery.Inside(player.Position)
             || Vector3.Distance(player.Position, point) > 3) return;
-        v.Selection = (sandbox, point);
+        v.Selection = (activity, point);
     }
 
     private void ObserveGallery(Visitor v)
@@ -90,10 +88,29 @@ internal sealed partial class SurfaceTour
         if (v.Selection is not { } choice) return;
         v.Selection = null;
         if (v.Player.Role != RoleTypeId.Scientist || Vector3.Distance(v.Player.Position, choice.point) > 3) return;
+        if (!v.Place.Reserve(group.Values.Select(other => other.Place), choice.activity))
+        {
+            v.Feedback = "单人教学暂满  ·  金色与红色训练场仍可加入";
+            v.FeedbackUntil = Now + 4;
+            return;
+        }
+        if (choice.activity == Activity.Controls) v.Route.OpenLane(v.Place.Room);
+        else JoinPool(v);
+        Enter(v, Lesson.Preparing, "");
+    }
+
+    private void StartPractice(Visitor v)
+    {
         if (!TourRoute.Supported(v.Route.Start)) throw new InvalidOperationException("Practice floor unavailable.");
-        Assign(v, RoleTypeId.Scp953);
-        FaceStart(v);
-        Enter(v, choice.sandbox ? Lesson.Sandbox : Lesson.Mask);
+        if (v.Pool == null)
+        {
+            Assign(v, RoleTypeId.Scp953);
+            FaceStart(v);
+            Enter(v, Lesson.Mask);
+            return;
+        }
+        ResetParticipant(v);
+        Enter(v, v.Place.Activity == Activity.Guard ? Lesson.Defend : Lesson.Sandbox);
     }
 
     private void ClearUnusedScenery()

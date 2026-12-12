@@ -13,7 +13,7 @@ internal sealed partial class SurfaceTour
 {
     private enum Lesson
     {
-        Surface, Arriving, Gallery, Sandbox, Mask, Mimic, Bewitch, Slash, Conceal, Reveal, Hunt, Pounce, Drag, Steal, Final, Finish
+        Surface, Arriving, Gallery, Preparing, Sandbox, Defend, Mask, Mimic, Bewitch, Slash, Conceal, Reveal, Hunt, Pounce, Drag, Steal, Final, Finish
     }
 
     private sealed partial class Visitor
@@ -22,7 +22,7 @@ internal sealed partial class SurfaceTour
         internal float Since, Deadline, VoiceEnds;
         internal bool Retry, LastTrial, PracticeOnly;
         internal float? OnPadSince;
-        internal (bool sandbox, Vector3 point)? Selection;
+        internal (Activity activity, Vector3 point)? Selection;
         internal readonly SurfaceNavigation Navigation = new();
         internal bool StatueWarning;
         internal bool Offered, Redirected;
@@ -67,7 +67,7 @@ internal sealed partial class SurfaceTour
         finally { v.Assigning = null; }
     }
 
-    private static bool CanRetry(Visitor v) => v.Step is not (Lesson.Arriving or Lesson.Drag or Lesson.Steal or Lesson.Finish)
+    private static bool CanRetry(Visitor v) => v.Step is not (Lesson.Arriving or Lesson.Preparing or Lesson.Drag or Lesson.Steal or Lesson.Finish)
         && Now - v.Since > 2 && !Scp953GrapplePhysicsSimulator.TryGetDraggedInstance(v.Hub, out _);
 
     private void Observe(Visitor v, bool refresh)
@@ -85,6 +85,7 @@ internal sealed partial class SurfaceTour
             v.Retry = false;
             if (v.Step == Lesson.Surface) ReturnToSurface(v);
             else if (v.Step == Lesson.Gallery) Seat(v);
+            else if (InPool(v)) ResetParticipant(v);
             else if (CanRetry(v)) ResetTrial(v, "已返回起点", "");
         }
         switch (v.Step)
@@ -93,12 +94,18 @@ internal sealed partial class SurfaceTour
                 Explore(v, refresh);
                 return;
             case Lesson.Arriving:
-                v.Route.OpenLane(v.Lane);
                 Seat(v);
                 break;
             case Lesson.Gallery:
                 ObserveGallery(v);
                 break;
+            case Lesson.Preparing:
+                StartPractice(v);
+                return;
+            case Lesson.Sandbox:
+            case Lesson.Defend:
+                ObservePool(v, refresh);
+                return;
             case Lesson.Finish:
                 if (!v.Offered)
                 {
@@ -121,7 +128,9 @@ internal sealed partial class SurfaceTour
                 Practice(v, fox);
                 break;
         }
-        if (refresh && Owns(v.Hub)) Guide(v);
+        // A pedestal can be selected on a HUD refresh tick. Preparing only
+        // lasts until the new floor has had a physics step.
+        if (refresh && v.Step != Lesson.Preparing && Owns(v.Hub)) Guide(v);
     }
 
     private void JoinBeta(Visitor v, Player player)
@@ -142,8 +151,8 @@ internal sealed partial class SurfaceTour
         {
             string action = v.Redirected ? "正在连接 15.0 测试服…" :
                 v.Route.HasTransfer ? "对准绿色按钮，按住 E 加入 15.0 测试服" :
-                v.ClearedRange ? "想练习伪装和擒抱？下次试试青色台座。" : "下一局，试试怎么混进人群吧。";
-            Show(v, v.ClearedRange ? "自由试用  /  击杀 3 / 3" : "操作练习完成", action, $"留在本服  ·  {Mathf.CeilToInt(v.Deadline - Now)} 秒后返回热身");
+                v.Pool != null ? "下次可以从展厅选择另一种身份。" : "下一局，试试怎么混进人群吧。";
+            Show(v, v.Pool != null ? "训练完成" : "操作练习完成", action, $"留在本服  ·  {Mathf.CeilToInt(v.Deadline - Now)} 秒后返回热身");
             return;
         }
         var fox = p.RoleBase as Scp953Role;
@@ -156,8 +165,7 @@ internal sealed partial class SurfaceTour
         string charge = "按住右键蓄力，准星对准警卫，按左键扑袭";
         var (heading, prompt) = v.Step switch
         {
-            Lesson.Gallery => ("SCP-953  /  伪装与显形", "低头对准台座，按住 E  ·  金色自由试用  /  青色操作教学"),
-            Lesson.Sandbox => ($"自由试用  /  击杀 {v.Kills} / 3", "靠近后按左键爪击  ·  Z 选择伪装  ·  R 切换形态  ·  C 狐狩"),
+            Lesson.Gallery => ("SCP-953  /  台上是演示假人", "<color=#FFCA62>金色 扮演 953</color>　<color=#FF8983>红色 对抗 953</color>　<color=#82F8EF>青色 单人教学</color>"),
             Lesson.Mask => ("多形态  /  人类伪装", hunting ? "按 C 退出狐狩" : "按 Z 打开伪装菜单，在人类伪装中选择科学家"),
             Lesson.Mimic => ("模仿使用物品  /  不会回血", p.CurrentItem?.Serial != v.KitSerial ? "按 Tab 选择急救包" :
                 p.CurrentItem.Base is InventorySystem.Items.Usables.UsableItem { IsUsing: true }
@@ -179,8 +187,8 @@ internal sealed partial class SurfaceTour
         };
         if (Now < v.FeedbackUntil) heading = v.Feedback;
         string footer = $"15.0  ·  {(v.LastTrial ? "实战" : v.Step <= Lesson.Conceal ? "潜伏" : "追猎")}  ·  .tour retry 重试  ·  .tour skip 跳过";
-        if (v.Step == Lesson.Gallery) footer = "可以留在这里观看  ·  .tour skip 退出";
-        if (v.Step == Lesson.Sandbox) footer = "自动补充妖力  ·  .tour retry 补充假人  ·  .tour skip 退出";
+        if (v.Step == Lesson.Gallery) footer = "走近台座，低头对准后按住 E  ·  .tour skip 退出";
+        else footer = "目标均为训练假人  ·  " + footer;
         if (v.Step is Lesson.Mask or Lesson.Mimic or Lesson.Bewitch)
             footer = "练习中自动补充妖力  ·  对局中伪装后靠近人类可加快恢复\n" + footer;
         if (v.Deadline - Now < 45) footer = $"剩余 {Mathf.CeilToInt(v.Deadline - Now)} 秒  ·  " + footer;
@@ -192,7 +200,7 @@ internal sealed partial class SurfaceTour
     private void Show(Visitor visitor, string title, string prompt, string footer = ".tour skip 跳过")
     {
         string text = $"<color=#87F3E0><b>{title}</b></color>\n{prompt}\n<size=18><color=#D8E1EC>{footer}</color></size>";
-        int y = visitor.Step <= Lesson.Gallery ? 140 : 315;
+        int y = visitor.Step <= Lesson.Gallery || InPool(visitor) ? 140 : 315;
         hints.Show(visitor.Player, new HintRequest(Tag, text, 1.5f, 0, y, 26));
     }
 }

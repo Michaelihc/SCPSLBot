@@ -31,11 +31,18 @@ Use the default game bindings shown in the prompts or your rebound equivalents.
 - The gold diamond and arrow point to the transfer circle. Stay inside for three
   continuous seconds to enter the shared SCP-953 gallery. Stepping out cancels the
   countdown. Each visitor can come and go at their own pace.
-- Watch SCP-953 disguise itself as a scientist and reveal itself on stage. The show
-  repeats. Aim at a pedestal and hold E to become SCP-953 in your own practice lane.
-- **Gold pedestals** offer free practice. Try your abilities on three human dummies.
-  Kill all three to finish, or use `.tour retry` to replenish the targets.
-- **Teal pedestals** start the control exercises. Choose Scientist in the human
+- A demonstration dummy disguises itself as a scientist and reveals itself on stage.
+  Watch for as long as you like, then aim at a pedestal and hold E.
+- **Gold** lets up to five players practise as SCP-953 together. The five scientists
+  are shared training dummies. They react to hits and return three seconds after defeat.
+  You can keep experimenting without a kill quota.
+- **Red** puts you on a guard team against an SCP-953 dummy that approaches in disguise,
+  uses Bewitch and attacks. Cross the red line to engage. Neither side can deal damage
+  across it. A knockout returns you to the start. The dummy has reduced health and
+  no sustained Hume Shield for practice.
+- In either group, hold E on a teal return panel or type `.tour 953` to change sides.
+  Use `.tour retry` to reset just yourself or `.tour done` to finish.
+- **Teal** starts the individual control exercises. Choose Scientist in the human
   disguise menu. Complete the simulated
   medkit use. The practice kit is reclaimed after the animation. Get within three
   metres of the middle scientist, Bewitch all three at once and land a Slash on
@@ -50,15 +57,18 @@ Use the default game bindings shown in the prompts or your rebound equivalents.
   returns you to ordinary Surface warmup.
 
 **Optional 15.0 beta transfer.** Leave `tour_beta_reconnect_port: 0` until the beta is
-open. To offer direct entry after completing either course, set it to the UDP routing
+open. To offer direct entry after completing practice, set it to the UDP routing
 port of the paired 15.0 game server. As with ServerTransfer, the client reconnects on
 the **original join address**. Every advertised entry address must route that port to
 the intended live server. Verify the route and available capacity before enabling it.
 The tour does not reserve a slot or check the remote population. Hold the interaction
 key on the green button to join. Ignoring it returns the player to warmup.
 
-Up to four players share the Surface and gallery. Later arrivals can play while waiting.
-A seven-minute limit releases the space without credit for an unfinished course.
+Up to 30 visitors share Surface and the gallery. Each group activity opens rooms of
+five as needed, so all 30 can choose the same side. The four individual teaching
+lanes are optional. When they are occupied, both group activities remain available.
+Visitors beyond 30 can continue warmup while waiting.
+A seven-minute limit releases the space without credit for an unfinished visit.
 The per-port `tour-15.seen` file beside the config stores one hashed account identifier per
 completion or explicit skip. Disconnecting mid-tour leaves it available on the next join.
 Set `enable_surface_tour: false` and restart to disable both automatic tours and replays.
