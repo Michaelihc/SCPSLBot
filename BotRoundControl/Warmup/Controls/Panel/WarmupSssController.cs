@@ -1041,6 +1041,12 @@ public sealed class WarmupSssController
             return false;
         }
 
+        if (action.HasValue && WarmupParticipation.Touring(player.ReferenceHub))
+        {
+            player.SendBroadcast("导览期间无法更改角色、物品或位置。输入 .tour skip 退出。", 5);
+            return false;
+        }
+
         if (action.HasValue && action != PanelActionKind.Arena && DuelArena.DuelIntegration.Owns(player.ReferenceHub))
         {
             player.SendBroadcast("决斗或观战中无法更换角色、领取物品或传送；请先输入 .leave", 5);

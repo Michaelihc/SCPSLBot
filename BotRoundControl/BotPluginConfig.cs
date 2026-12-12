@@ -14,6 +14,9 @@ namespace SCPSLBot
         [Description("Disable BotRoundControl management and warmup companions. AI and navigation remain owned by SCPSLBot.")]
         public bool BotsOnly { get; set; } = false;
 
+        [Description("Offer the narrated 15.0 Surface and SCP-953 tour on first join during Standard warmup.")]
+        public bool EnableSurfaceTour { get; set; } = true;
+
         public DuelArena.DuelConfig Duel { get; set; } = new();
 
 

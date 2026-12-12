@@ -153,7 +153,7 @@ namespace SCPSLBot.Warmup
                 return false;
             }
 
-            if (!WarmupParticipation.IsParticipant(player) || DuelArena.DuelIntegration.Owns(player.ReferenceHub))
+            if (!WarmupParticipation.IsParticipant(player) || WarmupParticipation.InExternalArena(player.ReferenceHub))
             {
                 response = "The player is no longer available.";
                 return false;
@@ -380,7 +380,7 @@ namespace SCPSLBot.Warmup
             int lczPlayers = 0;
             foreach (LabPlayer player in LabPlayer.ReadyList)
             {
-                if (!WarmupParticipation.IsParticipant(player) || DuelArena.DuelIntegration.Owns(player.ReferenceHub))
+                if (!WarmupParticipation.IsParticipant(player) || WarmupParticipation.InExternalArena(player.ReferenceHub))
                 {
                     continue;
                 }
@@ -482,13 +482,14 @@ namespace SCPSLBot.Warmup
             bool outsideManagement = !WarmupParticipation.IsManagedRole(attacker.GetRoleId())
                 || !WarmupParticipation.IsManagedRole(target.GetRoleId());
             return (outsideManagement
-                    && !DuelArena.DuelIntegration.Owns(attacker)
-                    && !DuelArena.DuelIntegration.Owns(target))
+                    && !WarmupParticipation.InExternalArena(attacker)
+                    && !WarmupParticipation.InExternalArena(target))
                 || CanHubsFight(attacker, target);
         }
 
         public bool CanHubsFight(ReferenceHub left, ReferenceHub right)
         {
+            if (WarmupParticipation.Touring(left) || WarmupParticipation.Touring(right)) return false;
             if (DuelArena.DuelIntegration.Owns(left) || DuelArena.DuelIntegration.Owns(right))
                 return DuelArena.DuelIntegration.CanFight(left, right);
             if (!IsStandardWarmup() || left == null || right == null)
@@ -518,7 +519,8 @@ namespace SCPSLBot.Warmup
                 return false;
             }
 
-            return TryGetPhysicalArena(requester.Position, out WarmupArena requesterArena)
+            return !WarmupParticipation.Touring(requester.ReferenceHub) && !WarmupParticipation.Touring(target.ReferenceHub)
+                && TryGetPhysicalArena(requester.Position, out WarmupArena requesterArena)
                 && TryGetPhysicalArena(target.Position, out WarmupArena targetArena)
                 && requesterArena == targetArena;
         }
@@ -526,7 +528,7 @@ namespace SCPSLBot.Warmup
         public void SynchronizePlayerArena(LabPlayer player)
         {
             if (!IsStandardWarmup()
-                || DuelArena.DuelIntegration.Owns(player.ReferenceHub)
+                || WarmupParticipation.InExternalArena(player.ReferenceHub)
                 || !WarmupParticipation.IsParticipant(player)
                 || !TryGetPhysicalArena(player.Position, out WarmupArena physicalArena))
             {
@@ -570,7 +572,7 @@ namespace SCPSLBot.Warmup
 
         private void OnPlayerChangingRole(PlayerChangingRoleEventArgs ev)
         {
-            if (DuelArena.DuelIntegration.Owns(ev.Player.ReferenceHub)) return;
+            if (WarmupParticipation.InExternalArena(ev.Player.ReferenceHub)) return;
 
             if (!IsStandardWarmup() || !WarmupParticipation.IsParticipant(ev.Player, ev.NewRole))
             {
@@ -595,7 +597,7 @@ namespace SCPSLBot.Warmup
 
         private void OnPlayerSpawning(PlayerSpawningEventArgs ev)
         {
-            if (DuelArena.DuelIntegration.Owns(ev.Player.ReferenceHub)) return;
+            if (WarmupParticipation.InExternalArena(ev.Player.ReferenceHub)) return;
 
             if (!IsStandardWarmup() || ev.Player == null || ev.Player.IsDestroyed)
             {
@@ -719,7 +721,7 @@ namespace SCPSLBot.Warmup
 
         private void OnPlayerSpawned(PlayerSpawnedEventArgs ev)
         {
-            if (DuelArena.DuelIntegration.Owns(ev.Player.ReferenceHub)) return;
+            if (WarmupParticipation.InExternalArena(ev.Player.ReferenceHub)) return;
 
             if (!IsStandardWarmup() || ev.Player == null || ev.Player.IsDestroyed)
             {
@@ -782,6 +784,7 @@ namespace SCPSLBot.Warmup
             {
                 if (!initialized || generation != currentGeneration() || !IsStandardWarmup()
                     || !LabPlayer.TryGet(playerId, out LabPlayer player)
+                    || WarmupParticipation.Touring(player.ReferenceHub)
                     || !WarmupParticipation.IsParticipant(player)
                     || player.Role != role || GetPlayerArena(playerId) != arena)
                 {
@@ -802,6 +805,7 @@ namespace SCPSLBot.Warmup
             {
                 if (!initialized || generation != currentGeneration() || !IsStandardWarmup()
                     || !LabPlayer.TryGet(transition.PlayerId, out LabPlayer player)
+                    || WarmupParticipation.Touring(player.ReferenceHub)
                     || !WarmupParticipation.IsParticipant(player) || player.Role != role
                     || GetPlayerArena(transition.PlayerId) != transition.TargetArena)
                 {
@@ -878,7 +882,7 @@ namespace SCPSLBot.Warmup
         private static bool TrySetPosition(LabPlayer player, Vector3 position)
         {
             if (player?.ReferenceHub == null
-                || DuelArena.DuelIntegration.Owns(player.ReferenceHub)
+                || WarmupParticipation.InExternalArena(player.ReferenceHub)
                 || player.ReferenceHub.roleManager.CurrentRole is not IFpcRole fpcRole
                 || !fpcRole.FpcModule.ModuleReady)
             {
@@ -1013,7 +1017,7 @@ namespace SCPSLBot.Warmup
             Vector2 originalLookRotation,
             WarmupArena previousArena)
         {
-            if (!WarmupParticipation.IsParticipant(player) || DuelArena.DuelIntegration.Owns(player.ReferenceHub))
+            if (!WarmupParticipation.IsParticipant(player) || WarmupParticipation.InExternalArena(player.ReferenceHub))
             {
                 return false;
             }

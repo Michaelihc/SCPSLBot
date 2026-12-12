@@ -104,7 +104,7 @@ namespace SCPSLBot.Warmup
             var seenPlayerIds = new HashSet<int>();
             foreach (Player player in Player.ReadyList)
             {
-                if (!IsEligibleRealPlayer(player) || DuelArena.DuelIntegration.Owns(player.ReferenceHub))
+                if (!IsEligibleRealPlayer(player) || WarmupParticipation.InExternalArena(player.ReferenceHub))
                 {
                     continue;
                 }

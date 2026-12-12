@@ -67,6 +67,7 @@ internal sealed partial class DuelRuntime
 
     private static bool Current(Player player, string userId) => player != null && !player.IsDestroyed
         && player.ReferenceHub != null && player.IsReady && player.IsPlayer && !player.IsDummy && !player.IsHost
+        && !SCPSLBot.Warmup.WarmupParticipation.Touring(player.ReferenceHub)
         && player.Role != RoleTypeId.Tutorial && player.Role != RoleTypeId.Overwatch && player.Role != RoleTypeId.Scp079
         && string.Equals(player.UserId, userId, StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(userId);
     internal bool Available(Player player, string userId) => enabled && arena.Ready

@@ -13,6 +13,12 @@ namespace SCPSLBot.Warmup;
 /// </summary>
 internal static class WarmupParticipation
 {
+    public static bool Touring(ReferenceHub hub) =>
+        global::BotRoundControl.BotRoundControlPlugin.Tour?.Owns(hub) == true;
+
+    public static bool InExternalArena(ReferenceHub hub) =>
+        Touring(hub) || DuelArena.DuelIntegration.Owns(hub);
+
     public static bool IsManagedRole(RoleTypeId role) =>
         WarmupParticipationPolicy.IsManagedRole(role.ToString());
 

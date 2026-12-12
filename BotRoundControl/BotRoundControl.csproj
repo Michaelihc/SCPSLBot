@@ -33,6 +33,7 @@
     <Reference Include="netstandard" />
     <Reference Include="System" />
     <Reference Include="System.Core" />
+    <EmbeddedResource Include="Tour\Voice\*.frames" LogicalName="Tour.%(Filename).frames" WithCulture="false" />
     <EmbeddedResource Include="Duel\Assets\arena.json" LogicalName="DuelArena.arena.json" />
     <!-- WithCulture=false: "mer" is also a culture name, which would move these into a satellite assembly. -->
     <EmbeddedResource Include="Warmup\SpecialWeapons\Assets\*.mer.json" LogicalName="SpecialWeapons.%(Filename)%(Extension)" WithCulture="false" />

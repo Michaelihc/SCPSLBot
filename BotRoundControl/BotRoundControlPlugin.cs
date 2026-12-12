@@ -20,6 +20,7 @@ namespace BotRoundControl;
 public sealed class BotRoundControlPlugin : Plugin<BotPluginConfig>
 {
     public static BotRoundControlPlugin? Instance { get; private set; }
+    internal static SurfaceTour? Tour { get; private set; }
     internal static DuelRuntime? Runtime { get; private set; }
     internal BotPresentationService? Presentation { get; private set; }
     internal SCPSLBot.Warmup.SpecialWeapons.SpecialWeaponsRuntime? SpecialWeapons => controls?.SpecialWeapons;
@@ -65,6 +66,11 @@ public sealed class BotRoundControlPlugin : Plugin<BotPluginConfig>
                 };
                 Runtime.Enable();
             }
+            if (Config.EnableSurfaceTour)
+            {
+                Tour = new SurfaceTour(this, new HsmHintDisplayProvider(Config.HintDisplay, "BotRoundControl.Tour"));
+                Tour.Enable();
+            }
             BotServerPolicy.CanFight = (left, right) => WarmupManager.Instance.CanHubsFightInWarmup(left, right);
             BotServerPolicy.PopulationStatus = SCPSLBot.AI.Commands.BotServerStatusCommand.BuildDiagnostics;
             controls = new WarmupControlsRuntime();
@@ -75,6 +81,8 @@ public sealed class BotRoundControlPlugin : Plugin<BotPluginConfig>
     }
     public override void Disable()
     {
+        Tour?.Disable();
+        Tour = null;
         Runtime?.Disable();
         Runtime = null;
         controls?.Terminate();
