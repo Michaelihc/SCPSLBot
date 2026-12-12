@@ -24,55 +24,87 @@ function Save-TourState([string]$Name) {
     if (Test-Path -LiteralPath $command) { throw 'Another fixture command is pending.' }
     [IO.File]::WriteAllText($command, 'status')
 }
-function Wait-TourStep([string]$Stage) {
-    $deadline = [DateTime]::UtcNow.AddSeconds(32)
+function Wait-TourStep([string]$Stage, [int]$Seconds=12) {
+    $end = [DateTime]::UtcNow.AddSeconds($Seconds)
     do {
-        $lines = Get-Content -LiteralPath $run.serverLog -Tail 150
-        if ($lines -match '\[SurfaceTour\] Tour unavailable') { throw 'Tour unavailable' }
-        if ($lines -match "\[SurfaceTour\] $Stage ") { break }
-        Start-Sleep -Milliseconds 150
-        if ([DateTime]::UtcNow -gt $deadline) { throw "Missing stage $Stage" }
-    } while ($true)
-    Start-Sleep -Milliseconds 1650
-    Save-TourState $Stage
+        $latest = Get-Content -LiteralPath $run.serverLog -Tail 180 | Where-Object { $_ -match '\[SurfaceTour\]' } | Select-Object -Last 1
+        if ($latest -match 'failed|unavailable') { throw $latest }
+        if ($latest -match "\[SurfaceTour\] $Stage ") { Write-Output "$Stage $(Get-Date -Format HH:mm:ss)"; return }
+        Start-Sleep -Milliseconds 100
+    } until ([DateTime]::UtcNow -gt $end)
+    Save-BetaFrame "$evidence/failed-$Stage.png" | Out-Null
+    throw "Expected $Stage, got $latest"
 }
 
-Start-BetaRecording -Name 'tour' -Audio | Out-Null
-try {
-    Wait-TourStep gateA
-    Send-TourKey 119 43 45   # walk to the steps
-    Wait-TourStep cassie
-    Send-TourKey 119 83 86
-    Wait-TourStep gateB
-    Wait-TourStep fox
-    Start-Sleep -Milliseconds 4500
-    Send-TourKey 122 4 8     # Z after spawn cooldown
+function Get-TourFrames([double]$Seconds) {
+    $fps = (Invoke-LabInput @{frames=10}).observedFps
+    [int][Math]::Clamp([Math]::Ceiling($fps*$Seconds),5,140)
+}
+function Send-HeldKey([int]$Key, [double]$Seconds) {
+    $ticks = Get-TourFrames $Seconds
+    Send-TourKey $Key $ticks ($ticks+4)
+}
+function Invoke-GuardTrial([string]$Name, [int]$Choice) {
+    Send-HeldKey 114 0.85
+    if ($Name -eq 'first') { Wait-TourStep Hunt }
+    Start-Sleep -Milliseconds 3400
+    Send-TourKey 99 2 6
+    Wait-TourStep Pounce 5
     Start-Sleep -Milliseconds 650
-    Save-TourState menu
-    Send-TourKey 27 4 9      # Escape
-    Wait-TourStep essence
-    Wait-TourStep reveal
-    Send-TourKey 114 40 42   # R
-    Start-Sleep -Milliseconds 1800
-    Save-TourState revealed
-    Wait-TourStep hunt
-    Send-TourKey 99 3 8    # C
-    Start-Sleep -Milliseconds 2300
-    Save-TourState hunting
-    Wait-TourStep pounce
-    Invoke-LabInput @{ frames=103; audio=$true; keyFrames=@(
-        @{key=324; start=0; end=98}, @{key=323; start=91; end=96}
+    Save-TourState "$Name-curse"
+    $ticks = Get-TourFrames 1.7
+    Invoke-LabInput @{ frames=($ticks+5); audio=$true; keyFrames=@(
+        @{key=324; start=0; end=($ticks+3)}, @{key=323; start=$ticks; end=($ticks+2)}
     ) } | Out-Null
-    Start-Sleep -Milliseconds 1800
-    Save-TourState leap
-    Wait-TourStep exit
-    Send-TourKey 99 3 8
-    Start-Sleep -Milliseconds 2000
-    Send-TourKey 114 38 40
-    Start-Sleep -Seconds 12
+    Wait-TourStep Drag 3
+    Start-Sleep -Milliseconds 500
+    Save-BetaFrame "$evidence/$Name-grab.png" | Out-Null
+    Send-HeldKey 119 1.8
+    Wait-TourStep Steal 2
+    Save-TourState "$Name-line"
+    Send-TourKey $Choice 2 5
+}
+
+Start-BetaRecording -Name 'trial' -Audio | Out-Null
+try {
+    # Use the player console to enter the same practice lane directly.
+    Invoke-LabInput @{frames=10; inputFrames=2; keys=@(96)} | Out-Null
+    & "$Harness/experiments/beta15/console-text.ps1" -Profile $run.clientProfile -Text '.tour 953' | Out-Null
+    Invoke-LabInput @{frames=12; inputFrames=2; keys=@(13)} | Out-Null
+    Invoke-LabInput @{frames=8; inputFrames=2; keys=@(96)} | Out-Null
+    Wait-TourStep Mask
+    Start-Sleep -Seconds 9
+    Wait-TourStep Mask 1
+    Send-TourKey 122 3 10
+    Invoke-LabInput @{frames=12; inputFrames=8; cursorX=0.355; cursorY=0.55} | Out-Null
+    Save-TourState menu
+    Invoke-LabInput @{frames=12; inputFrames=3; cursorX=0.355; cursorY=0.55; keys=@(323)} | Out-Null
+    Wait-TourStep Bewitch
+    Start-Sleep -Seconds 6
+    Save-TourState scientist
+    Send-HeldKey 102 1.6
+    Wait-TourStep Slash
+    Start-Sleep -Milliseconds 2700
+    Save-TourState hexed
+    Send-TourKey 323 4 8
+    Wait-TourStep Conceal
+    Start-Sleep -Seconds 5
+    Send-HeldKey 114 0.85
+    Wait-TourStep Reveal
+    Start-Sleep -Seconds 6
+    Save-TourState guard
+    Invoke-GuardTrial first 324
+    Wait-TourStep Final
+    Start-Sleep -Seconds 9
+    Save-TourState stolen
+    Invoke-GuardTrial second 323
+    Wait-TourStep Finish
+    Start-Sleep -Seconds 2
+    Save-TourState success
+    Start-Sleep -Seconds 5
     Save-TourState returned
 } finally {
     $clip = Stop-BetaRecording
-    if (!$clip.synchronized) { throw 'Tour capture lost audio synchronization.' }
     $clip.path
+    if (!$clip.synchronized) { throw 'Tour capture lost audio synchronization.' }
 }
