@@ -173,7 +173,8 @@ internal sealed class RocketReloadAnimation
 
     private PrimitiveObjectToy CreateRoot(Vector3 position, Quaternion rotation, Vector3 scale, Transform parent)
     {
-        PrimitiveObjectToy toy = PrimitiveObjectToy.Create(position, rotation, scale, parent, networkSpawn: false);
+        PrimitiveObjectToy toy = PrimitiveObjectToy.Create(position, rotation, scale, networkSpawn: false);
+        toy.Parent = parent;
         toy.Type = PrimitiveToyType.Cube;
         toy.Flags = PrimitiveFlags.None;
         toy.Color = Color.clear;
@@ -187,7 +188,8 @@ internal sealed class RocketReloadAnimation
 
     private void AddPart(MeshPrimitive primitive, Vector3 position, Vector3 scale, Transform parent)
     {
-        PrimitiveObjectToy part = PrimitiveObjectToy.Create(position, Quaternion.Euler(primitive.Rotation), scale, parent, networkSpawn: false);
+        PrimitiveObjectToy part = PrimitiveObjectToy.Create(position, Quaternion.Euler(primitive.Rotation), scale, networkSpawn: false);
+        part.Parent = parent;
         part.Type = primitive.Type;
         part.Flags = primitive.Flags & ~PrimitiveFlags.Collidable;
         part.Color = primitive.Color;

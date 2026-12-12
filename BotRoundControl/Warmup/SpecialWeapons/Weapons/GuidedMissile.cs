@@ -83,7 +83,8 @@ internal sealed class GuidedMissile
                 }
             }
 
-            LightSourceToy light = LightSourceToy.Create(exhaust, Quaternion.identity, root.Transform, networkSpawn: false);
+            LightSourceToy light = LightSourceToy.Create(exhaust, Quaternion.identity, networkSpawn: false);
+            light.Parent = root.Transform;
             light.Type = LightType.Point;
             light.Color = new Color(1f, 0.32f, 0.06f, 1f);
             light.Intensity = 2.4f;
@@ -138,7 +139,8 @@ internal sealed class GuidedMissile
 
     private void AddPart(MeshPrimitive primitive)
     {
-        PrimitiveObjectToy part = PrimitiveObjectToy.Create(primitive.Position, Quaternion.Euler(primitive.Rotation), primitive.Scale, root!.Transform, networkSpawn: false);
+        PrimitiveObjectToy part = PrimitiveObjectToy.Create(primitive.Position, Quaternion.Euler(primitive.Rotation), primitive.Scale, networkSpawn: false);
+        part.Parent = root!.Transform;
         part.Type = primitive.Type;
         part.Flags = primitive.Flags & ~PrimitiveFlags.Collidable;
         part.Color = primitive.Color;

@@ -356,7 +356,8 @@ internal sealed class SafezoneVisualService
         Vector3? scale = null,
         Vector2? displaySize = null)
     {
-        TextToy label = TextToy.Create(position, rotation, scale ?? new Vector3(0.24f, 0.24f, 0.24f), parent, false);
+        TextToy label = TextToy.Create(position, rotation, scale ?? new Vector3(0.24f, 0.24f, 0.24f), networkSpawn: false);
+        label.Parent = parent;
         label.TextFormat = $"<alpha=#FF><align=center><b><color=#42F5E9>{text}</color></b></align>";
         label.DisplaySize = displaySize ?? new Vector2(40f, 4f);
         label.IsStatic = true;
