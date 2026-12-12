@@ -69,7 +69,11 @@ internal sealed partial class SurfaceTour
             player.SendBroadcast("练习时间已到。输入 .tour 重新参加。", 5);
             return;
         }
-        if (v.PracticeOnly && v.Step < Lesson.Mask) v.Step = Lesson.GateB;
+        if (v.PracticeOnly && v.Step < Lesson.Mask)
+        {
+            v.Step = Lesson.GateB;
+            v.Retry = false;
+        }
         if (v.Retry)
         {
             v.Retry = false;
@@ -121,6 +125,8 @@ internal sealed partial class SurfaceTour
         bool hunting = fox != null && Hunting(fox);
         string title = v.LastTrial ? "最后一名警卫" : "SCP-953";
         string control = hunting ? "按 C 退出狐狩" : "按住 R 重新伪装";
+        string huntKey = fox != null && fox.SubroutineModule.TryGetSubroutine<Scp953FoxHuntAbility>(out var hunt)
+            && !hunt.Cooldown.IsReady ? $"狐狩将在 {Mathf.CeilToInt(hunt.Cooldown.Remaining)} 秒后可用" : "面向警卫，按 C 进入狐狩";
         string charge = "按住右键蓄力，准星对准警卫，按左键扑袭";
         var (heading, prompt) = v.Step switch
         {
@@ -128,16 +134,18 @@ internal sealed partial class SurfaceTour
             Lesson.Cassie => ("广播室  /  核弹启动台在桥上", v.Route.WarehouseDirections(p)),
             Lesson.GateB => ("B 门  /  斜行货梯", "已找到两座电梯的入口  ·  下一站  SCP-953"),
             Lesson.Mask => ("多形态  /  更换伪装", revealed ? control : "按 Z 打开伪装菜单，选择另一种形态"),
-            Lesson.Bewitch => ("魅惑  /  妖力高于 75%", revealed ? control : "靠近科学家，按住 F 显形并诅咒他"),
+            Lesson.Bewitch => ("魅惑  /  妖力高于 75%", revealed ? control :
+                fox != null && fox.SubroutineModule.TryGetSubroutine<Scp953BewitchAbility>(out var spell) && !spell.Cooldown.IsReady
+                    ? $"魅惑将在 {Mathf.CeilToInt(spell.Cooldown.Remaining)} 秒后可用" : "靠近科学家，按住 F 显形并诅咒他"),
             Lesson.Slash => ("诅咒  /  爪击伤害提高", hunting ? "按 C 退出狐狩" : "靠近带轮廓的科学家，按左键爪击"),
             Lesson.Conceal => ("重新伪装", control),
             Lesson.Reveal => ("显形  /  至少需要 50% 妖力", "按住 R 显形，保持与警卫的距离"),
-            Lesson.Hunt => ("狐狩  /  诅咒视线内的人类", !revealed ? "按住 R 显形" : hunting ? "退出狐狩，面向警卫再试" : "面向警卫，按 C 进入狐狩"),
+            Lesson.Hunt => ("狐狩  /  诅咒视线内的人类", !revealed ? "按住 R 显形" : hunting ? "按 C 退出狐狩，面向警卫再试" : huntKey),
             Lesson.Pounce => (title + "  /  扑袭", charge),
             Lesson.Drag => ("擒抱  /  拖过橙线再选择", $"按住 W 拖走警卫  ·  前进 {Mathf.Max(0, Mathf.CeilToInt(v.Line - p.Position.z))} 米  ·  {Seconds(v)} 秒"),
             Lesson.Steal => ("擒抱  /  " + Seconds(v) + " 秒", v.LastTrial ? "按左键击杀，恢复妖力和休谟护盾" : "按右键伪装成这名警卫"),
             Lesson.Final => (title + "  /  擒抱后选择击杀", Now - v.Since < 6 ? "独自完成显形、狐狩和扑袭" :
-                !revealed ? "按住 R 显形" : !hunting ? "面向警卫按 C 进入狐狩" : charge),
+                !revealed ? "按住 R 显形" : !hunting ? huntKey : "按 C 退出狐狩，面向警卫再试"),
             _ => ("练习完成", "您已掌握魅惑、爪击、擒抱和两种处决方式")
         };
         if (Now < v.FeedbackUntil) heading = v.Feedback;

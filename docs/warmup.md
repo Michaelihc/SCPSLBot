@@ -44,7 +44,8 @@ Requires `bots_only: false`.
 
 **15.0 first join.** The [Surface tour](../BotRoundControl/README.md#150-first-join-tour)
 guides new arrivals through the two gates and gives them a private SCP-953 practice session
-with their group. Use `.tour skip` to opt out or `.tour` to replay.
+with native dummy targets. Use `.tour retry` to repeat a checkpoint, `.tour skip` to opt out,
+`.tour` to replay or `.tour 953` for practice alone.
 
 **Arenas and population.** Arena occupancy drives the managed bot population:
 

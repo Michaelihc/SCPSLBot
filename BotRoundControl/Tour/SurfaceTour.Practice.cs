@@ -9,6 +9,7 @@ using PlayerRoles;
 using PlayerRoles.FirstPersonControl;
 using PlayerRoles.PlayableScps.Scp953;
 using UnityEngine;
+using PlayerRoles.PlayableScps.Scp953.Disguises;
 using Logger = LabApi.Features.Console.Logger;
 using Grapple = PlayerRoles.PlayableScps.Scp953.Scp953GrapplePhysicsSimulator;
 
@@ -25,6 +26,8 @@ internal sealed partial class SurfaceTour
         internal bool Jumped;
         internal float TargetReady;
         internal bool PendingSpawn;
+        internal bool Slashed;
+        internal float ResolvedAt;
     }
 
     private static bool Hunting(Scp953Role fox) =>
@@ -52,6 +55,8 @@ internal sealed partial class SurfaceTour
         v.PendingSpawn = true;
         v.TargetReady = Now + 0.5f;
         v.Jumped = false;
+        v.Slashed = false;
+        v.ResolvedAt = 0;
     }
 
     private static void SpawnTarget(Visitor v)
@@ -88,11 +93,11 @@ internal sealed partial class SurfaceTour
     {
         v.Feedback = reason;
         v.FeedbackUntil = Now + 3;
-        if (v.Step == Lesson.Mask) { FaceStart(v); Enter(v, Lesson.Mask, clip); return; }
+        if (v.Step is Lesson.Mask or Lesson.Conceal) { FaceStart(v); Enter(v, v.Step, clip); return; }
         bool first = v.Step is Lesson.Bewitch or Lesson.Slash;
         PlaceTarget(v, first);
         Enter(v, first ? Lesson.Bewitch : v.LastTrial ? Lesson.Final :
-            v.Step == Lesson.Conceal ? Lesson.Conceal : Lesson.Reveal, clip);
+            v.Player.RoleBase is Scp953Role { FullyRevealed: true } ? Lesson.Hunt : Lesson.Reveal, clip);
     }
 
     private static void Practice(Visitor v, Scp953Role fox)
@@ -109,9 +114,11 @@ internal sealed partial class SurfaceTour
         }
         if (v.Step == Lesson.Mask)
         {
-            if (!fox.FullyDisguised) return;
-            v.InitialMask ??= fox.TargetDisguiseSafe;
-            if (ReferenceEquals(v.InitialMask, fox.TargetDisguiseSafe)) return;
+            // Before the starting form is assigned, TargetDisguiseSafe returns the
+            // reveal fallback. Only count a second, different completed form.
+            if (!fox.FullyDisguised || fox.CurDisguiseProcess.Target is not { } form) return;
+            v.InitialMask ??= form;
+            if (ReferenceEquals(v.InitialMask, form)) return;
             PlaceTarget(v, true);
             Enter(v, Lesson.Bewitch);
             return;
@@ -137,7 +144,7 @@ internal sealed partial class SurfaceTour
         }
         if (v.Step == Lesson.Slash)
         {
-            if (v.Target.playerStats.GetModule<PlayerStatsSystem.HealthStat>().CurValue < 100 || !v.Target.IsAlive())
+            if (v.Slashed)
             {
                 ClearTarget(v);
                 Enter(v, Lesson.Conceal);
@@ -176,11 +183,15 @@ internal sealed partial class SurfaceTour
                 Enter(v, Lesson.Steal, v.LastTrial ? "" : "steal");
             return;
         }
-        float elapsed = Now - v.CaughtAt;
-        bool stolen = fox.FullyDisguised && fox.SubroutineModule.TryGetSubroutine<Scp953DisguiseController>(out var mask)
-            && mask.HasStolenNickname && mask.CurrentNickname == "警卫 01";
+        // The native identity transition can outlive the two-second decision
+        // animation. Record the actual resolution time before waiting for it.
+        if (v.ResolvedAt == 0) v.ResolvedAt = Now;
+        if (!v.LastTrial && Now - v.ResolvedAt < 2.5f && !fox.FullyDisguised) return;
+        float elapsed = v.ResolvedAt - v.CaughtAt;
+        bool stolen = fox.FullyDisguised && fox.TargetDisguiseSafe is Scp953RoleDisguise { TargetRole: RoleTypeId.FacilityGuard }
+            && fox.SubroutineModule.TryGetSubroutine<Scp953DisguiseController>(out var mask) && mask.HasStolenNickname;
         Logger.Info($"[SurfaceTour] resolved lane={v.Lane} dragged={v.Step == Lesson.Steal} stolen={stolen} elapsed={elapsed:F1}");
-        if (v.Step == Lesson.Drag) { ResetTrial(v, "先拖过橙线，再选择", "early"); return; }
+        if (v.Step == Lesson.Drag || v.ResolvedAt - v.Since < (stolen ? 1.8f : 1.3f)) { ResetTrial(v, "先拖过橙线，再选择", "early"); return; }
         if (v.LastTrial)
         {
             // The game also chooses Kill on timeout. A deliberate Kill resolves

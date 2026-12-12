@@ -13,6 +13,7 @@ using LabApi.Loader;
 using MEC;
 using PlayerRoles;
 using PlayerRoles.FirstPersonControl;
+using PlayerRoles.PlayableScps.Scp953;
 using SCPSLBot.Infrastructure;
 using SCPSLBot.Presentation;
 using UnityEngine;
@@ -92,6 +93,7 @@ internal sealed partial class SurfaceTour
         PlayerEvents.ChangedRole += Changed;
         PlayerEvents.Spawning += Spawning;
         PlayerEvents.Hurting += Hurting;
+        PlayerEvents.Hurt += Hurt;
         PlayerEvents.PickingUpItem += PickingUp;
         PlayerEvents.PickingUpArmor += PickingUpArmor;
         PlayerEvents.Escaping += Escaping;
@@ -108,6 +110,7 @@ internal sealed partial class SurfaceTour
         PlayerEvents.ChangedRole -= Changed;
         PlayerEvents.Spawning -= Spawning;
         PlayerEvents.Hurting -= Hurting;
+        PlayerEvents.Hurt -= Hurt;
         PlayerEvents.PickingUpItem -= PickingUp;
         PlayerEvents.PickingUpArmor -= PickingUpArmor;
         PlayerEvents.Escaping -= Escaping;
@@ -219,11 +222,19 @@ internal sealed partial class SurfaceTour
         var attacker = ev.Attacker?.ReferenceHub;
         if (attacker != null && group.TryGetValue(attacker, out var visitor)
             && ReferenceEquals(visitor.Target, target)
-            && ev.DamageHandler is PlayerRoles.PlayableScps.Scp953.Scp953DamageHandler damage
+            && ev.DamageHandler is Scp953DamageHandler damage
             && AllowsHit(visitor, damage)) return;
         if (Owns(target) || (attacker != null && Owns(attacker)) || group.Values.Any(v => ReferenceEquals(v.Target, target)))
             ev.IsAllowed = false;
     }
+    private void Hurt(PlayerHurtEventArgs ev)
+    {
+        if (ev.Attacker != null && group.TryGetValue(ev.Attacker.ReferenceHub, out var v)
+            && v.Step == Lesson.Slash && ReferenceEquals(v.Target, ev.Player.ReferenceHub)
+            && ev.DamageHandler is Scp953DamageHandler { DamageType: Scp953DamageType.Slash })
+            v.Slashed = true;
+    }
+
     private void PickingUp(PlayerPickingUpItemEventArgs ev) { if (Owns(ev.Player.ReferenceHub)) ev.IsAllowed = false; }
     private void PickingUpArmor(PlayerPickingUpArmorEventArgs ev) { if (Owns(ev.Player.ReferenceHub)) ev.IsAllowed = false; }
     private void Escaping(PlayerEscapingEventArgs ev) { if (Owns(ev.Player.ReferenceHub)) ev.IsAllowed = false; }

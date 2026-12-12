@@ -24,15 +24,21 @@ Mandarin tour. Install the matching 15.0 builds of HsmAdapter and HintServiceMeo
 for the on-screen directions and control prompts. The narration ships inside BotRoundControl.
 Use the default game bindings shown in the prompts or your rebound equivalents.
 
-- Walk from Gate A to the CASSIE entrance and on to Gate B. The group regathers at each
-  checkpoint. Only participants hear the guide.
-- Try the native SCP-953 disguise menu, reveal, Fox Hunt and pounce on a separate practice
-  court. Training supplies Essence. The lane markers are for aiming, with no live victims.
-- Enter `.tour skip` in the player console to leave the queue or exit early. Use `.tour` to
-  replay. Joining the tour replaces your loadout. Finishing or leaving the active tour
+- Follow the directions from Gate A to the CASSIE roller, then follow the road into
+  the Gate B warehouse. Walk up to each checkpoint to advance.
+- In your own practice room, change disguises, Bewitch a scientist and land a Slash
+  while the curse lasts. Disguise yourself again, reveal, and use Fox Hunt to Hex a guard.
+  Charge a Pounce, drag the guard across the orange stripe and steal the guard's identity.
+  Repeat the grapple with a second guard and choose Kill before time runs out.
+- The targets are native human dummies. Practice replenishes Essence. Only you hear your
+  guide. A missed attack or expired curse gives you another attempt.
+- Use `.tour retry` to return to the current checkpoint, `.tour skip` to opt out,
+  `.tour` for the full course, or `.tour 953` for practice alone. The practice shortcut
+  leaves first-join completion unchanged. Joining replaces your loadout and exiting
   returns you to ordinary Surface warmup.
 
-Groups of up to four start in arrival order. Later arrivals can play while waiting.
+Up to four players practise independently. Later arrivals can play while waiting.
+A seven-minute limit releases the space without credit for an unfinished course.
 The per-port `tour-15.seen` file beside the config stores one hashed account identifier per
 completion or explicit skip. Disconnecting mid-tour leaves it available on the next join.
 Set `enable_surface_tour: false` and restart to disable both automatic tours and replays.
