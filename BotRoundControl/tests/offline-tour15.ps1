@@ -4,7 +4,9 @@
 param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Session,
     [string]$Harness = 'C:\wt\offline-release-15',
-    [string]$Root = 'C:\sl-clients\beta15-observer'
+    [string]$Root = 'C:\sl-clients\beta15-observer',
+    # Optional second owned 15.0 server configured as the tour's loopback destination.
+    [ValidatePattern('^[A-Za-z0-9_-]+$')][string]$BetaProfile
 )
 $ErrorActionPreference = 'Stop'
 $run = Get-Content -Raw -LiteralPath "$Root/sessions/$Session.json" | ConvertFrom-Json
@@ -12,6 +14,14 @@ if ($run.preset -ne 'test' -or $run.status -ne 'ready' -or $run.mode -ne 'offici
     throw 'Expected an owned ready official 15.0 test session.'
 }
 $evidence = $run.evidence
+if ($BetaProfile) {
+    $destination = Get-Content -Raw -LiteralPath "$Root/profiles/$BetaProfile/server.json" | ConvertFrom-Json
+    $config = Get-Content -LiteralPath "$($run.labApi)/configs/$($run.port)/BotRoundControl/config.yml"
+    if ($destination.mode -ne 'official-15.0' -or $destination.port -eq $run.port -or
+        !($config -match "^tour_beta_reconnect_port:\s+$($destination.port)\s*$")) {
+        throw 'Expected a separate local 15.0 server on the configured tour port.'
+    }
+}
 Import-Module "$Harness/experiments/beta15/lab-control.psm1" -Force
 Initialize-BetaLab -Evidence $evidence -ClientId $run.clientPid -CapturePreset test
 
@@ -36,29 +46,56 @@ function Wait-TourStep([string]$Stage, [int]$Seconds=12) {
     throw "Expected $Stage, got $latest"
 }
 
+function Invoke-ScientistApproach {
+    # The middle scientist stands at z = -4. Stop within Slash range even when
+    # frame time changes between the initial approach and the curse.
+    $command = Join-Path $run.labApi 'fixture-command.txt'
+    $fps = (Invoke-LabInput @{frames=10}).observedFps
+    for ($i = 0; $i -lt 15; $i++) {
+        Start-Sleep -Milliseconds 250
+        if (Test-Path -LiteralPath $command) { throw 'Another fixture command is pending.' }
+        $before = @(Select-String -LiteralPath $run.serverLog -SimpleMatch 'OFFICIAL15 fixture state:').Count
+        [IO.File]::WriteAllText($command, 'status')
+        $end = [DateTime]::UtcNow.AddSeconds(2)
+        do {
+            Start-Sleep -Milliseconds 100
+            $states = @(Select-String -LiteralPath $run.serverLog -SimpleMatch 'OFFICIAL15 fixture state:')
+        } until ($states.Count -gt $before -or [DateTime]::UtcNow -gt $end)
+        if ($states.Count -le $before -or $states[-1].Line -notmatch 'position=\([^,]+,[^,]+,\s*([-\d.]+)\)') {
+            throw 'Missing practice position.'
+        }
+        $distance = -5.4 - [double]$Matches[1]
+        if ([Math]::Abs($distance) -lt 0.45) { return }
+        $key = if ($distance -gt 0) { 119 } else { 115 }
+        $frames = [int][Math]::Clamp([Math]::Abs($distance)*$fps/5, 2, 30)
+        $fps = (Invoke-LabInput @{frames=$frames+4; inputFrames=$frames; keys=@($key)}).observedFps
+    }
+    throw 'Unable to approach the middle scientist.'
+}
+
 function Invoke-GuardTrial([string]$Name, [int]$Choice) {
     Send-TourKey 114 50 53
     if ($Name -eq 'first') { Wait-TourStep Hunt }
     Start-Sleep -Milliseconds 3400
     Send-TourKey 99 2 6
     Wait-TourStep Pounce 5
-    Start-Sleep -Milliseconds 650
+    Start-Sleep -Milliseconds 1450
     Save-TourState "$Name-curse"
     $fps = (Invoke-LabInput @{frames=8}).observedFps
-    # A short sample can under-report frame rate while a screenshot is being saved.
-    $ticks = [int][Math]::Clamp(2.1*$fps,91,115)
+    $ticks = [int][Math]::Clamp(2.4*$fps,14,100)
     $charge = Invoke-LabInput @{ frames=($ticks+5); audio=$true; keyFrames=@(
         @{key=324; start=0; end=($ticks+3)}, @{key=323; start=$ticks; end=($ticks+2)}
     ) }
     Wait-TourStep Drag 3
     Start-Sleep -Milliseconds 300
-    Save-BetaFrame "$evidence/$Name-grab.png" | Out-Null
-    # Use the full charge sample without spending grapple time sampling again.
-    $walk = [int][Math]::Clamp(1.85*$charge.observedFps,8,110)
-    Send-TourKey 119 $walk ($walk+2)
+    # Keep the drag and choice in one input sequence. Saving a screenshot
+    # between them can consume the rest of the six-second grapple.
+    $walk = [int][Math]::Clamp(1.9*$charge.observedFps,5,110)
+    Invoke-LabInput @{ frames=($walk+6); keyFrames=@(
+        @{key=119; start=0; end=$walk}, @{key=$Choice; start=($walk+1); end=($walk+4)}
+    ) } | Out-Null
     Wait-TourStep Steal 2
     Save-TourState "$Name-line"
-    Send-TourKey $Choice 2 5
 }
 
 Start-BetaRecording -Name 'trial' -Audio | Out-Null
@@ -101,13 +138,26 @@ try {
     Invoke-LabInput @{frames=12; inputFrames=8; cursorX=0.5; cursorY=0.45} | Out-Null
     Save-TourState whitecoat
     Invoke-LabInput @{frames=12; inputFrames=3; cursorX=0.5; cursorY=0.45; keys=@(323)} | Out-Null
+    Wait-TourStep Mimic
+    Start-Sleep -Seconds 5
+    Save-TourState medkit
+    Invoke-LabInput @{frames=9; keyFrames=@(
+        @{key=323; start=0; end=2}, @{key=324; start=5; end=7}
+    )} | Out-Null
+    Start-Sleep -Seconds 2
+    Wait-TourStep Mimic 1
+    Save-TourState cancelled
+    Send-TourKey 323 3 7
+    Start-Sleep -Milliseconds 1000
+    Save-TourState bandaging
     Wait-TourStep Bewitch
-    Start-Sleep -Seconds 4
-    $fps = (Invoke-LabInput @{frames=20}).observedFps
-    $steps = [int][Math]::Clamp(1.14*$fps,20,68)
-    Send-TourKey 119 $steps ($steps+5)
+    Start-Sleep -Seconds 5
+    Save-TourState group
+    Invoke-ScientistApproach
     Save-TourState scientist
-    Send-TourKey 102 125 128
+    $fps = (Invoke-LabInput @{frames=10}).observedFps
+    $hold = [int][Math]::Clamp($fps*2.6, 45, 140)
+    Send-TourKey 102 $hold ($hold+3)
     Wait-TourStep Slash
     Start-Sleep -Milliseconds 1250
     Save-TourState hexed
@@ -126,10 +176,30 @@ try {
     Wait-TourStep Finish
     Start-Sleep -Seconds 2
     Save-TourState success
-    Start-Sleep -Seconds 5
-    Save-TourState returned
+    if ($BetaProfile) {
+        Start-Sleep -Seconds 5
+    } else {
+        Start-Sleep -Seconds 17
+        Save-TourState returned
+    }
 } finally {
     $clip = Stop-BetaRecording
     $clip.path
     if (!$clip.synchronized) { throw 'Tour capture lost audio synchronization.' }
+}
+if ($BetaProfile) {
+    $joined = 'OFFICIAL15 native player joined'
+    $before = @(Select-String -LiteralPath $destination.log -SimpleMatch $joined).Count
+    # Avoid starting another audio capture across the reconnect.
+    Invoke-LabInput @{frames=111; inputFrames=105; keys=@(101)} | Out-Null
+    $end = [DateTime]::UtcNow.AddSeconds(25)
+    do {
+        Start-Sleep -Milliseconds 500
+        if (@(Select-String -LiteralPath $destination.log -SimpleMatch $joined).Count -gt $before -and
+            (Select-String -LiteralPath $run.serverLog -SimpleMatch "requested 15.0 beta via UDP $($destination.port).")) {
+            Write-Output "Joined local beta on port $($destination.port)"
+            return
+        }
+    } until ([DateTime]::UtcNow -gt $end)
+    throw 'No confirmed transfer to the local beta.'
 }

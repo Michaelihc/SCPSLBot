@@ -1,7 +1,9 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using CustomPlayerEffects;
+using InventorySystem.Items;
 using LabApi.Features.Wrappers;
 using Mirror;
 using NetworkManagerUtils.Dummies;
@@ -19,7 +21,11 @@ internal sealed partial class SurfaceTour
 {
     private sealed partial class Visitor
     {
-        internal ReferenceHub? Target;
+        internal readonly List<ReferenceHub> Targets = new(3);
+        internal ReferenceHub? Target => Targets.Count == 0 ? null : Targets[0];
+        internal bool OwnsTarget(ReferenceHub hub) => Targets.Any(t => ReferenceEquals(t, hub));
+        internal ushort KitSerial;
+        internal bool Mimicked;
         internal Grapple? Hold;
         internal float CaughtAt, CaughtZ;
         internal float Line => Route.Start.z + 11;
@@ -33,12 +39,12 @@ internal sealed partial class SurfaceTour
     private static bool Hunting(Scp953Role fox) =>
         fox.SubroutineModule.TryGetSubroutine<Scp953FoxHuntAbility>(out var hunt) && hunt.IsHunting.FullyTrue;
 
-    private static bool HexedTarget(Visitor v) =>
-        v.Target != null && v.Target.playerEffectsController.GetEffect<Hexed>().IsEnabled;
+    private static bool HexedTarget(ReferenceHub target) =>
+        target != null && target.playerEffectsController.GetEffect<Hexed>().IsEnabled;
 
-    private static bool AllowsHit(Visitor v, Scp953DamageHandler hit) =>
-        hit.DamageType == Scp953DamageType.Grappled ||
-        (v.Step == Lesson.Slash && hit.DamageType == Scp953DamageType.Slash && HexedTarget(v));
+    private static bool AllowsHit(Visitor v, ReferenceHub target, Scp953DamageHandler hit) =>
+        (v.Step is Lesson.Pounce or Lesson.Drag or Lesson.Steal && hit.DamageType == Scp953DamageType.Grappled) ||
+        (v.Step == Lesson.Slash && hit.DamageType == Scp953DamageType.Slash && HexedTarget(target));
 
     private static void FaceStart(Visitor v) =>
         TourRoute.Face(v.Player, v.Route.Start, v.Route.Start + Vector3.forward);
@@ -114,10 +120,16 @@ internal sealed partial class SurfaceTour
     {
         ClearTarget(v);
         FaceStart(v);
-        Vector3 point = v.Route.Start + Vector3.forward * 6;
-        if (!TourRoute.Supported(point)) throw new InvalidOperationException("Target position unavailable.");
-        v.Target = DummyUtils.SpawnDummy(role == RoleTypeId.FacilityGuard ? (v.LastTrial ? "警卫 02" : "警卫 01") : "林博士");
-        if (v.Target == null) throw new InvalidOperationException("Dummy unavailable.");
+        int count = role == RoleTypeId.Scientist ? 3 : 1;
+        for (int i = 0; i < count; i++)
+        {
+            if (!TourRoute.Supported(TargetPoint(v, i))) throw new InvalidOperationException("Target position unavailable.");
+            string name = role == RoleTypeId.FacilityGuard ? (v.LastTrial ? "警卫 02" : "警卫 01")
+                : i switch { 1 => "陈博士", 2 => "何博士", _ => "林博士" };
+            var dummy = DummyUtils.SpawnDummy(name);
+            if (dummy == null) throw new InvalidOperationException("Dummy unavailable.");
+            v.Targets.Add(dummy);
+        }
         // Let Mirror finish advertising the new hub and its stats before changing role.
         v.PendingRole = role;
         v.TargetReady = Now + 0.5f;
@@ -126,11 +138,18 @@ internal sealed partial class SurfaceTour
         v.ResolvedAt = 0;
     }
 
+    private static Vector3 TargetPoint(Visitor v, int index) => v.Route.Start +
+        new Vector3(index switch { 1 => -1.55f, 2 => 1.55f, _ => 0 }, 0, 6);
+
     private static void SpawnTarget(Visitor v)
     {
-        var targetRole = v.PendingRole!.Value;
-        var hub = v.Target!;
-        var point = v.Route.Start + Vector3.forward * 6;
+        for (int i = 0; i < v.Targets.Count; i++)
+            SpawnActor(v.Targets[i], v.PendingRole!.Value, TargetPoint(v, i), v.Route.Start);
+        v.PendingRole = null;
+    }
+
+    private static void SpawnActor(ReferenceHub hub, RoleTypeId targetRole, Vector3 point, Vector3 facing)
+    {
         hub.roleManager.ServerSetRole(targetRole,
             RoleChangeReason.RemoteAdmin, RoleSpawnFlags.None,
             role => ((FpcStandardRoleBase)role).FpcModule.Position = point);
@@ -138,15 +157,13 @@ internal sealed partial class SurfaceTour
         if (player.RoleBase is Scp953Role fox) StartRevealed(fox);
         player.ClearInventory();
         player.DisableEffect<SpawnProtected>();
-        TourRoute.Face(player, point, v.Route.Start);
-        v.PendingRole = null;
+        TourRoute.Face(player, point, facing);
     }
 
     private static void ClearTarget(Visitor v)
     {
         var hub = v.Target;
         var hold = v.Hold;
-        v.Target = null;
         v.PendingRole = null;
         v.Hold = null;
         if (ReferenceEquals(hub, null)) return;
@@ -162,15 +179,24 @@ internal sealed partial class SurfaceTour
             Grapple.Instances.Remove(hold);
             UnityEngine.Object.Destroy(hold.gameObject);
         }
-        foreach (var body in Ragdoll.List.Where(r => !r.IsDestroyed && ReferenceEquals(r.Base.Info.OwnerHub, hub)).ToArray())
+        foreach (var body in Ragdoll.List.Where(r => !r.IsDestroyed && v.OwnsTarget(r.Base.Info.OwnerHub)).ToArray())
             body.Destroy();
-        if (hub != null) NetworkServer.Destroy(hub.gameObject);
+        foreach (var target in v.Targets)
+            if (target != null) NetworkServer.Destroy(target.gameObject);
+        v.Targets.Clear();
     }
 
     private static void ResetTrial(Visitor v, string reason, string clip)
     {
         v.Feedback = reason;
         v.FeedbackUntil = Now + 3;
+        if (v.Step == Lesson.Mimic)
+        {
+            ClearKit(v);
+            FaceStart(v);
+            Enter(v, Lesson.Mask, clip);
+            return;
+        }
         if (v.Step is Lesson.Mask or Lesson.Conceal) { FaceStart(v); Enter(v, v.Step, clip); return; }
         bool first = v.Step is Lesson.Bewitch or Lesson.Slash;
         PlaceTarget(v, first ? RoleTypeId.Scientist : RoleTypeId.FacilityGuard);
@@ -181,11 +207,12 @@ internal sealed partial class SurfaceTour
     private static void Practice(Visitor v, Scp953Role fox)
     {
         if (!v.Route.Inside(v.Player.Position)) { FaceStart(v); return; }
-        if (fox.FullyDisguised && v.Player.Items.Any()) v.Player.ClearInventory();
+        if (fox.FullyDisguised && v.KitSerial == 0 && v.Player.Items.Any()) v.Player.ClearInventory();
         if (v.Hub.playerStats.TryGetModule<EssenceStat>(out var essence) && (fox.FullyDisguised || essence.CurValue < 50))
             essence.CurValue = essence.MaxValue;
 
-        if (v.PendingRole.HasValue && v.Target != null)
+        if (v.Targets.Any(t => t == null)) { ResetTrial(v, "目标已重置", ""); return; }
+        if (v.PendingRole.HasValue)
         {
             if (Now >= v.TargetReady) SpawnTarget(v);
             return;
@@ -202,6 +229,30 @@ internal sealed partial class SurfaceTour
                 }
                 return;
             }
+            if (!v.Mimicked)
+            {
+                var kit = v.Player.AddItem(ItemType.Medkit) ?? throw new InvalidOperationException("Practice medkit unavailable.");
+                v.KitSerial = kit.Serial;
+                v.Player.CurrentItem = kit;
+                Enter(v, Lesson.Mimic);
+                return;
+            }
+            PlaceTarget(v, RoleTypeId.Scientist);
+            Enter(v, Lesson.Bewitch);
+            return;
+        }
+        if (v.Step == Lesson.Mimic)
+        {
+            if (!fox.FullyDisguised || !AsScientist(fox) || !v.Hub.inventory.UserInventory.Items.ContainsKey(v.KitSerial))
+            {
+                ClearKit(v);
+                Enter(v, Lesson.Mask, "");
+                return;
+            }
+            if (!v.Mimicked) return;
+            ClearKit(v);
+            v.Feedback = "模仿完成  ·  不会回血，也不消耗物品";
+            v.FeedbackUntil = Now + 3;
             PlaceTarget(v, RoleTypeId.Scientist);
             Enter(v, Lesson.Bewitch);
             return;
@@ -215,7 +266,7 @@ internal sealed partial class SurfaceTour
             return;
         }
         if (v.Target == null) { ResetTrial(v, "目标已重置", ""); return; }
-        bool hexed = HexedTarget(v);
+        bool hexed = HexedTarget(v.Target);
         bool hunting = Hunting(fox);
         if (v.Step == Lesson.Bewitch)
         {
@@ -226,12 +277,13 @@ internal sealed partial class SurfaceTour
                 Enter(v, Lesson.Mask);
                 return;
             }
-            if (hexed && fox.CurDisguiseProcess.Previous is Scp953RoleDisguise { TargetRole: RoleTypeId.Scientist }
+            if (fox.CurDisguiseProcess.Previous is Scp953RoleDisguise { TargetRole: RoleTypeId.Scientist }
                 && fox.SubroutineModule.TryGetSubroutine<Scp953BewitchAbility>(out var spell)
-                && !spell.Cooldown.IsReady && v.Target.playerEffectsController.GetEffect<Concussed>().IsEnabled)
+                && !spell.Cooldown.IsReady && v.Targets.Any(t => t.playerEffectsController.GetEffect<Concussed>().IsEnabled))
             {
-                if (!NearColleague(v))
-                    ResetTrial(v, "显形太早了  ·  穿着白大褂靠近后再魅惑", "");
+                int hits = v.Targets.Count(t => HexedTarget(t) && t.playerEffectsController.GetEffect<Concussed>().IsEnabled);
+                if (hits != 3 || !NearColleague(v))
+                    ResetTrial(v, $"命中 {hits}/3  ·  先靠近中间的科学家再魅惑", "");
                 else Enter(v, Lesson.Slash);
             }
             return;
@@ -243,7 +295,7 @@ internal sealed partial class SurfaceTour
                 ClearTarget(v);
                 Enter(v, Lesson.Conceal);
             }
-            else if (!hexed) ResetTrial(v, "诅咒已消失  ·  重新伪装后再魅惑", "expired");
+            else if (!v.Targets.Any(HexedTarget)) ResetTrial(v, "诅咒已消失  ·  重新伪装后再魅惑", "expired");
             return;
         }
         if (v.Step == Lesson.Reveal && fox.FullyRevealed) Enter(v, Lesson.Hunt);

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using DuelArena;
+using InventorySystem.Items;
 using LabApi.Events.Arguments.PlayerEvents;
 using LabApi.Events.Handlers;
 using LabApi.Features.Wrappers;
@@ -29,6 +30,7 @@ internal sealed partial class SurfaceTour
     private readonly Dictionary<ReferenceHub, Visitor> group = new(ManagedReferenceComparer<ReferenceHub>.Instance);
     private readonly Dictionary<string, float> replayAfter = new();
     private readonly IHintDisplayProvider hints;
+    private readonly ushort betaPort;
     private readonly string history;
     private readonly HashSet<string> seen = new();
     private CoroutineHandle pump;
@@ -64,6 +66,7 @@ internal sealed partial class SurfaceTour
     internal SurfaceTour(BotRoundControl.BotRoundControlPlugin plugin, IHintDisplayProvider display)
     {
         hints = display;
+        betaPort = plugin.Config.TourBetaReconnectPort;
         history = Path.Combine(plugin.GetConfigDirectory().FullName, "tour-15.seen");
         try
         {
@@ -94,6 +97,8 @@ internal sealed partial class SurfaceTour
         PlayerEvents.Spawning += Spawning;
         PlayerEvents.Hurting += Hurting;
         PlayerEvents.Hurt += Hurt;
+        PlayerEvents.UsedItem += UsedItem;
+        PlayerEvents.DroppingItem += DroppingItem;
         PlayerEvents.PickingUpItem += PickingUp;
         PlayerEvents.PickingUpArmor += PickingUpArmor;
         PlayerEvents.Escaping += Escaping;
@@ -111,6 +116,8 @@ internal sealed partial class SurfaceTour
         PlayerEvents.Spawning -= Spawning;
         PlayerEvents.Hurting -= Hurting;
         PlayerEvents.Hurt -= Hurt;
+        PlayerEvents.UsedItem -= UsedItem;
+        PlayerEvents.DroppingItem -= DroppingItem;
         PlayerEvents.PickingUpItem -= PickingUp;
         PlayerEvents.PickingUpArmor -= PickingUpArmor;
         PlayerEvents.Escaping -= Escaping;
@@ -175,7 +182,7 @@ internal sealed partial class SurfaceTour
                 response = "你没有参加导览。输入 .tour 报名。";
                 return false;
             }
-            Remember(current);
+            if (!current.PracticeOnly) Remember(current);
             Release(current, true);
             response = "已退出导览。输入 .tour 可再次参加。";
             return true;
@@ -221,18 +228,44 @@ internal sealed partial class SurfaceTour
         var target = ev.Player.ReferenceHub;
         var attacker = ev.Attacker?.ReferenceHub;
         if (attacker != null && group.TryGetValue(attacker, out var visitor)
-            && ReferenceEquals(visitor.Target, target)
+            && visitor.OwnsTarget(target)
             && ev.DamageHandler is Scp953DamageHandler damage
-            && AllowsHit(visitor, damage)) return;
-        if (Owns(target) || (attacker != null && Owns(attacker)) || group.Values.Any(v => ReferenceEquals(v.Target, target)))
+            && AllowsHit(visitor, target, damage)) return;
+        if (Owns(target) || (attacker != null && Owns(attacker)) || group.Values.Any(v => v.OwnsTarget(target)))
             ev.IsAllowed = false;
     }
     private void Hurt(PlayerHurtEventArgs ev)
     {
         if (ev.Attacker != null && group.TryGetValue(ev.Attacker.ReferenceHub, out var v)
-            && v.Step == Lesson.Slash && ReferenceEquals(v.Target, ev.Player.ReferenceHub)
+            && v.Step == Lesson.Slash && v.OwnsTarget(ev.Player.ReferenceHub)
             && ev.DamageHandler is Scp953DamageHandler { DamageType: Scp953DamageType.Slash })
             v.Slashed = true;
+    }
+
+    private void UsedItem(PlayerUsedItemEventArgs ev)
+    {
+        if (group.TryGetValue(ev.Player.ReferenceHub, out var v) && v.Step == Lesson.Mimic
+            && v.KitSerial != 0 && ev.UsableItem.Serial == v.KitSerial && ev.UsableItem.Type == ItemType.Medkit
+            && ev.Player.RoleBase is Scp953Role { FullyDisguised: true } fox && AsScientist(fox)
+            && v.Hub.inventory.UserInventory.Items.ContainsKey(v.KitSerial))
+            v.Mimicked = true;
+    }
+
+    private void DroppingItem(PlayerDroppingItemEventArgs ev)
+    {
+        if (group.TryGetValue(ev.Player.ReferenceHub, out var v) && v.KitSerial != 0 && ev.Item.Serial == v.KitSerial)
+            ev.IsAllowed = false;
+    }
+
+    private static void ClearKit(Visitor v)
+    {
+        ushort serial = v.KitSerial;
+        if (serial == 0) return;
+        v.KitSerial = 0;
+        if (v.Hub != null && !v.Player.IsDestroyed && v.Hub.inventory.UserInventory.Items.TryGetValue(serial, out var kit))
+            v.Player.RemoveItem(kit);
+        // Revealing mid-exercise can cause a native inventory drop.
+        else Pickup.Get(serial)?.Destroy();
     }
 
     private void PickingUp(PlayerPickingUpItemEventArgs ev) { if (Owns(ev.Player.ReferenceHub)) ev.IsAllowed = false; }
@@ -248,6 +281,7 @@ internal sealed partial class SurfaceTour
         if (participating)
         {
             visitor.Voice.Close();
+            ClearKit(visitor);
             ClearTarget(visitor);
             visitor.Route.Clear();
         }

@@ -17,6 +17,9 @@ namespace SCPSLBot
         [Description("Offer the narrated 15.0 Surface and SCP-953 tour on first join during Standard warmup.")]
         public bool EnableSurfaceTour { get; set; } = true;
 
+        [Description("Offer a hold-to-join button after the tour. Set only when the 15.0 beta route is open on the original join address. 0 disables transfers.")]
+        public ushort TourBetaReconnectPort { get; set; }
+
         public DuelArena.DuelConfig Duel { get; set; } = new();
 
 

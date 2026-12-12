@@ -14,6 +14,9 @@ internal sealed class TourRoute
 {
     private readonly List<AdminToy> toys = new();
     private readonly List<AdminToy> rail = new();
+    private InteractableToy? transfer;
+    private Action<Player>? onTransfer;
+    public bool HasTransfer => transfer is { IsDestroyed: false };
     private readonly NativeDoorTeleportService doors = new();
     public Vector3 GateA { get; private set; }
     public Vector3 Cassie { get; private set; }
@@ -51,15 +54,7 @@ internal sealed class TourRoute
             Block(new(6 * side, 3, 0), new(0.5f, 6, 30), slate);
             Block(new(0, 3, 15 * side), new(12, 6, 0.5f), slate);
             Block(new(5.72f * side, 1, 0), new(0.1f, 0.12f, 30), teal, false);
-            var light = LightSourceToy.Get(ToyFactory.Create<AdminToys.LightSourceToy>(
-                court + new Vector3(0, 6, 7 * side), Quaternion.identity, Vector3.one));
-            toys.Add(light);
-            light.Type = LightType.Point;
-            light.Intensity = 260;
-            light.Color = Color.white;
-            light.Range = 22;
-            light.IsStatic = true;
-            light.Spawn();
+            Light(new(0, 6, 7 * side), 260, 22);
         }
         // The player approaches from -Z. The two stripes mark the ambush and the extraction.
         Block(new(0, 0.01f, -4), new(11.5f, 0.02f, 0.24f), teal, false);
@@ -100,8 +95,43 @@ internal sealed class TourRoute
         return toy;
     }
 
+    private void Light(Vector3 local, float intensity, float range)
+    {
+        var light = LightSourceToy.Get(ToyFactory.Create<AdminToys.LightSourceToy>(
+            court + local, Quaternion.identity, Vector3.one));
+        toys.Add(light);
+        light.Type = LightType.Point;
+        light.Intensity = intensity;
+        light.Color = Color.white;
+        light.Range = range;
+        light.IsStatic = true;
+        light.Spawn();
+    }
+
+    public void OfferTransfer(Action<Player> join)
+    {
+        var center = new Vector3(0, 1.76f, -8.6f);
+        Light(center + new Vector3(0, 0.55f, -1.65f), 10, 3.5f);
+        Block(center, new(0.95f, 0.52f, 0.10f), new Color32(26, 55, 62, 255), false);
+        Block(center - Vector3.forward * 0.08f, new(0.76f, 0.36f, 0.07f), new Color32(40, 208, 132, 255), false);
+        foreach (int side in new[] { -1, 1 })
+            Block(center + new Vector3(0, 0.05f * side, -0.13f), new(0.17f, 0.04f, 0.02f), Color.white, false, -40 * side);
+        transfer = InteractableToy.Get(ToyFactory.Create<AdminToys.InvisibleInteractableToy>(
+            court + center - Vector3.forward * 0.15f, Quaternion.identity, new Vector3(0.95f, 0.65f, 0.12f)));
+        toys.Add(transfer);
+        transfer.Shape = AdminToys.InvisibleInteractableToy.ColliderShape.Box;
+        transfer.InteractionDuration = 1.2f;
+        transfer.IsStatic = true;
+        onTransfer = join;
+        transfer.OnSearched += join;
+        transfer.Spawn();
+    }
+
     public void Clear()
     {
+        if (HasTransfer) transfer!.OnSearched -= onTransfer;
+        onTransfer = null;
+        transfer = null;
         foreach (AdminToy toy in toys) toy.Destroy();
         toys.Clear();
         rail.Clear();

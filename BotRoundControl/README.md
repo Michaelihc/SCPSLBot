@@ -28,9 +28,10 @@ Use the default game bindings shown in the prompts or your rebound equivalents.
   the Gate B warehouse. Walk up to each checkpoint to advance.
 - As a scientist, watch a second SCP-953 take the form of a colleague. Approach the
   disguised dummy, then back away when it reveals itself.
-- Swap roles and choose Scientist in the human disguise menu. Get within three metres,
-  Bewitch the scientist and land a Slash while the curse lasts. Disguise yourself
-  again, reveal, and use Fox Hunt to Hex a guard.
+- Swap roles and choose Scientist in the human disguise menu. Complete the simulated
+  medkit use. The practice kit is reclaimed after the animation. Get within three
+  metres of the middle scientist, Bewitch all three at once and land a Slash on
+  any Hexed scientist. Disguise yourself again, reveal, and use Fox Hunt to Hex a guard.
   Charge a Pounce, drag the guard across the orange stripe and steal the guard's identity.
   Repeat the grapple with a second guard and choose Kill before time runs out.
 - The demonstration and targets use native dummies. Practice replenishes Essence. Only you hear your
@@ -39,6 +40,14 @@ Use the default game bindings shown in the prompts or your rebound equivalents.
   `.tour` for the full course, or `.tour 953` for practice alone. The practice shortcut
   leaves first-join completion unchanged. Joining replaces your loadout and exiting
   returns you to ordinary Surface warmup.
+
+**Optional 15.0 beta transfer.** Leave `tour_beta_reconnect_port: 0` until the beta is
+open. To offer direct entry after completing either course, set it to the UDP routing
+port of the paired 15.0 game server. As with ServerTransfer, the client reconnects on
+the **original join address**. Every advertised entry address must route that port to
+the intended live server. Verify the route and available capacity before enabling it.
+The tour does not reserve a slot or check the remote population. Hold the interaction
+key on the green button to join. Ignoring it returns the player to warmup.
 
 Up to four players practise independently. Later arrivals can play while waiting.
 A seven-minute limit releases the space without credit for an unfinished course.
