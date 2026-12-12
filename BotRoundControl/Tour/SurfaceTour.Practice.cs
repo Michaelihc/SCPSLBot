@@ -77,13 +77,23 @@ internal sealed partial class SurfaceTour
     private static void ClearTarget(Visitor v)
     {
         var hub = v.Target;
+        var hold = v.Hold;
         v.Target = null;
         v.PendingSpawn = false;
         v.Hold = null;
         if (ReferenceEquals(hub, null)) return;
-        if (v.Hub != null && Grapple.TryGetDraggedInstance(v.Hub, out var hold)
-            && hub != null && hold.VictimAliveNetId == hub.netId)
-            hold.VictimsFate = Grapple.Fate.Abandoned;
+        // A skip can arrive between native contact and our next observation.
+        if (hold == null && v.Hub != null && hub != null && Grapple.TryGetDraggedInstance(v.Hub, out var pending)
+            && pending.VictimAliveNetId == hub.netId) hold = pending;
+        if (hold != null)
+        {
+            // The server keeps the simulator for late joiners. We remove its
+            // practice ragdoll, so retire this exact simulator before its bones
+            // disappear. Unity's OnDestroy runs only at the end of the frame.
+            if (hold.IsDragged) hold.VictimsFate = Grapple.Fate.Abandoned;
+            Grapple.Instances.Remove(hold);
+            UnityEngine.Object.Destroy(hold.gameObject);
+        }
         foreach (var body in Ragdoll.List.Where(r => !r.IsDestroyed && ReferenceEquals(r.Base.Info.OwnerHub, hub)).ToArray())
             body.Destroy();
         if (hub != null) NetworkServer.Destroy(hub.gameObject);
