@@ -13,7 +13,7 @@ internal sealed partial class SurfaceTour
 {
     private enum Lesson
     {
-        GateA, Cassie, GateB, Mask, Bewitch, Slash, Conceal, Reveal, Hunt, Pounce, Drag, Steal, Final, Finish
+        GateA, Cassie, GateB, Watch, Approach, Retreat, Mask, Bewitch, Slash, Conceal, Reveal, Hunt, Pounce, Drag, Steal, Final, Finish
     }
 
     private sealed partial class Visitor
@@ -21,7 +21,7 @@ internal sealed partial class SurfaceTour
         internal Lesson Step;
         internal float Since, Deadline, VoiceEnds;
         internal bool Retry, LastTrial, PracticeOnly;
-        internal object? InitialMask;
+        internal bool StatueWarning;
         internal string Feedback = "";
         internal float FeedbackUntil;
     }
@@ -31,7 +31,7 @@ internal sealed partial class SurfaceTour
         v.Step = step;
         v.Since = Now;
         Logger.Info($"[SurfaceTour] {step} lane={v.Lane} final={v.LastTrial}");
-        float delay = step switch { Lesson.GateA => 2.5f, Lesson.Mask => 4f, _ => 0.05f };
+        float delay = step switch { Lesson.GateA => 2.5f, Lesson.Watch => 1.2f, Lesson.Mask => 1f, _ => 0.05f };
         string name = clip ?? (step == Lesson.GateA ? "gateA" : step == Lesson.GateB ? "gateB" : step.ToString().ToLowerInvariant());
         if (name.Length > 0) v.VoiceEnds = Now + v.Voice.Play(name, v.Player, delay);
     }
@@ -51,6 +51,7 @@ internal sealed partial class SurfaceTour
         {
             v.Player.SetRole(role, RoleChangeReason.RemoteAdmin, RoleIntro.Flags(RoleSpawnFlags.UseSpawnpoint, IntroIntent.Hidden));
             if (v.Player.Role != role || !Owns(v.Hub)) throw new InvalidOperationException("Tour role rejected.");
+            if (v.Player.RoleBase is Scp953Role fox) StartRevealed(fox);
             v.Player.ClearInventory();
         }
         finally { v.Assigning = null; }
@@ -69,7 +70,7 @@ internal sealed partial class SurfaceTour
             player.SendBroadcast("练习时间已到。输入 .tour 重新参加。", 5);
             return;
         }
-        if (v.PracticeOnly && v.Step < Lesson.Mask)
+        if (v.PracticeOnly && v.Step < Lesson.Watch)
         {
             v.Step = Lesson.GateB;
             v.Retry = false;
@@ -84,6 +85,7 @@ internal sealed partial class SurfaceTour
                 TourRoute.Face(player, point, first ? point + Quaternion.Euler(0, 12, 0) * Vector3.forward : route.GateB);
                 Enter(v, first ? Lesson.GateA : Lesson.Cassie);
             }
+            else if (v.Step < Lesson.Mask) BeginObservation(v);
             else if (CanRetry(v)) ResetTrial(v, "已返回起点", "");
         }
         switch (v.Step)
@@ -99,9 +101,13 @@ internal sealed partial class SurfaceTour
             case Lesson.GateB:
                 if (!v.PracticeOnly && Now < v.VoiceEnds) break;
                 if (!TourRoute.Supported(route.Start)) throw new InvalidOperationException("Practice floor unavailable.");
-                Assign(v, RoleTypeId.Scp953);
-                FaceStart(v);
-                Enter(v, Lesson.Mask);
+                Assign(v, RoleTypeId.Scientist);
+                BeginObservation(v);
+                break;
+            case Lesson.Watch:
+            case Lesson.Approach:
+            case Lesson.Retreat:
+                ObserveDisguise(v);
                 break;
             case Lesson.Finish:
                 if (Now < v.VoiceEnds + 1) break;
@@ -133,10 +139,15 @@ internal sealed partial class SurfaceTour
             Lesson.GateA => ("A 门  /  客梯", "从木箱左侧上台阶，靠近卷帘门  ·  " + TourRoute.Directions(p, v.Route.Cassie)),
             Lesson.Cassie => ("广播室  /  核弹启动台在桥上", v.Route.WarehouseDirections(p)),
             Lesson.GateB => ("B 门  /  斜行货梯", "已找到两座电梯的入口  ·  下一站  SCP-953"),
-            Lesson.Mask => ("多形态  /  更换伪装", revealed ? control : "按 Z 打开伪装菜单，选择另一种形态"),
-            Lesson.Bewitch => ("魅惑  /  妖力高于 75%", revealed ? control :
+            Lesson.Watch => ("科学家视角  /  多形态", "看着青线上的 SCP-953，留意它的外形"),
+            Lesson.Approach => ("科学家视角  /  伪装", "看着白大褂，走到护栏前"),
+            Lesson.Retreat => ("科学家视角  /  显形", "退后！与 SCP-953 拉开至少 5 米的距离"),
+            Lesson.Mask => ("多形态  /  混入研究团队", hunting ? "按 C 退出狐狩" : "按 Z 打开伪装菜单，在人类伪装中选择科学家"),
+            Lesson.Bewitch => ("魅惑  /  妖力高于 75%", revealed ? (hunting ? control : "按 Z 重新选择科学家") :
                 fox != null && fox.SubroutineModule.TryGetSubroutine<Scp953BewitchAbility>(out var spell) && !spell.Cooldown.IsReady
-                    ? $"魅惑将在 {Mathf.CeilToInt(spell.Cooldown.Remaining)} 秒后可用" : "靠近科学家，按住 F 显形并诅咒他"),
+                    ? $"魅惑将在 {Mathf.CeilToInt(spell.Cooldown.Remaining)} 秒后可用" :
+                NearColleague(v)
+                    ? "按住 F 魅惑科学家" : "穿着白大褂走到科学家身边  ·  距离缩短到 3 米以内"),
             Lesson.Slash => ("诅咒  /  爪击伤害提高", hunting ? "按 C 退出狐狩" : "靠近带轮廓的科学家，按左键爪击"),
             Lesson.Conceal => ("重新伪装", control),
             Lesson.Reveal => ("显形  /  至少需要 50% 妖力", "按住 R 显形，保持与警卫的距离"),

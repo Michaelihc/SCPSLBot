@@ -146,7 +146,7 @@ internal sealed partial class SurfaceTour
             response = "已在进行 SCP-953 练习。";
             if (group.TryGetValue(player.ReferenceHub, out var active))
             {
-                if (active.Step >= Lesson.Mask) return false;
+                if (active.Step >= Lesson.Watch) return false;
                 active.PracticeOnly = true;
                 response = "即将进入独立练习场。";
                 return true;
@@ -212,7 +212,7 @@ internal sealed partial class SurfaceTour
     private void Spawning(PlayerSpawningEventArgs ev)
     {
         if (!group.TryGetValue(ev.Player.ReferenceHub, out var visitor) || visitor.Assigning != ev.Role.RoleTypeId) return;
-        if (visitor.Assigning == RoleTypeId.Scp953) ev.SetSpawnpoint(visitor.Route.Start);
+        if (visitor.Assigning is RoleTypeId.Scientist or RoleTypeId.Scp953) ev.SetSpawnpoint(visitor.Route.Start);
         else ev.SetSpawnpoint(visitor.Route.GateA);
     }
 

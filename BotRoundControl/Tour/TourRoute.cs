@@ -13,6 +13,7 @@ namespace SCPSLBot.Warmup;
 internal sealed class TourRoute
 {
     private readonly List<AdminToy> toys = new();
+    private readonly List<AdminToy> rail = new();
     private readonly NativeDoorTeleportService doors = new();
     public Vector3 GateA { get; private set; }
     public Vector3 Cassie { get; private set; }
@@ -68,9 +69,25 @@ internal sealed class TourRoute
         Block(new(0, 2, 14.65f), new(2, 2, 0.1f), amber, false, 45);
         Block(new(0, 2, 14.56f), new(1.6f, 1.6f, 0.1f), slate, false, 45);
         Block(new(0, 2, 14.48f), new(0.6f, 0.6f, 0.1f), amber, false, 45);
+
+        // Keep the observer's camera clear of the fox during the close-up reveal.
+        rail.Add(Block(new(0, 1.05f, -5.7f), new(11.5f, 0.10f, 0.12f), teal));
+        rail.Add(Block(new(0, 0.5f, -5.7f), new(11.5f, 0.08f, 0.10f), slate));
+        foreach (int x in new[] { -5, -2, 2, 5 })
+            rail.Add(Block(new(x, 0.52f, -5.7f), new(0.12f, 1.04f, 0.12f), slate));
     }
 
-    private void Block(Vector3 local, Vector3 size, Color color, bool solid = true, float angle = 0)
+    public void RemoveRail()
+    {
+        foreach (var toy in rail)
+        {
+            toys.Remove(toy);
+            toy.Destroy();
+        }
+        rail.Clear();
+    }
+
+    private PrimitiveObjectToy Block(Vector3 local, Vector3 size, Color color, bool solid = true, float angle = 0)
     {
         var toy = PrimitiveObjectToy.Get(ToyFactory.Create<AdminToys.PrimitiveObjectToy>(
             court + local, Quaternion.Euler(0, 0, angle), size));
@@ -80,12 +97,14 @@ internal sealed class TourRoute
         toy.Color = color;
         toy.IsStatic = true;
         toy.Spawn();
+        return toy;
     }
 
     public void Clear()
     {
         foreach (AdminToy toy in toys) toy.Destroy();
         toys.Clear();
+        rail.Clear();
     }
 
     private Vector3 Resolve(string tag)

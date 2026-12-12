@@ -45,7 +45,8 @@ function Invoke-GuardTrial([string]$Name, [int]$Choice) {
     Start-Sleep -Milliseconds 650
     Save-TourState "$Name-curse"
     $fps = (Invoke-LabInput @{frames=8}).observedFps
-    $ticks = [int][Math]::Clamp(2.1*$fps,48,115)
+    # A short sample can under-report frame rate while a screenshot is being saved.
+    $ticks = [int][Math]::Clamp(2.1*$fps,91,115)
     $charge = Invoke-LabInput @{ frames=($ticks+5); audio=$true; keyFrames=@(
         @{key=324; start=0; end=($ticks+3)}, @{key=323; start=$ticks; end=($ticks+2)}
     ) }
@@ -67,17 +68,46 @@ try {
     & "$Harness/experiments/beta15/console-text.ps1" -Profile $run.clientProfile -Text '.tour 953' | Out-Null
     Invoke-LabInput @{frames=12; inputFrames=2; keys=@(13)} | Out-Null
     Invoke-LabInput @{frames=8; inputFrames=2; keys=@(96)} | Out-Null
+    Wait-TourStep Watch
+    Wait-TourStep Approach
+    Start-Sleep -Seconds 3
+    # Replay the observation while the disguised dummy is still present.
+    Send-TourKey 96 2 10
+    & "$Harness/experiments/beta15/console-text.ps1" -Profile $run.clientProfile -Text '.tour retry' | Out-Null
+    Send-TourKey 13 2 12
+    Send-TourKey 96 2 8
+    Wait-TourStep Watch
+    Start-Sleep -Seconds 2
+    Save-TourState observer
+    Wait-TourStep Approach
+    Start-Sleep -Seconds 4
+    Save-TourState colleague
+    Send-TourKey 119 56 60
+    Wait-TourStep Retreat
+    Start-Sleep -Seconds 2
+    Save-TourState revealed
+    Send-TourKey 115 66 70
     Wait-TourStep Mask
-    Start-Sleep -Seconds 9
-    Wait-TourStep Mask 1
+    Start-Sleep -Seconds 6
+    # A completed SCP-173 disguise must not unlock the scientist exercise.
     Send-TourKey 122 3 10
     Invoke-LabInput @{frames=12; inputFrames=8; cursorX=0.355; cursorY=0.55} | Out-Null
     Save-TourState menu
     Invoke-LabInput @{frames=12; inputFrames=3; cursorX=0.355; cursorY=0.55; keys=@(323)} | Out-Null
+    Start-Sleep -Seconds 7
+    Wait-TourStep Mask 1
+    Save-TourState statue
+    Send-TourKey 122 3 10
+    Invoke-LabInput @{frames=12; inputFrames=8; cursorX=0.5; cursorY=0.45} | Out-Null
+    Save-TourState whitecoat
+    Invoke-LabInput @{frames=12; inputFrames=3; cursorX=0.5; cursorY=0.45; keys=@(323)} | Out-Null
     Wait-TourStep Bewitch
-    Start-Sleep -Seconds 6
+    Start-Sleep -Seconds 4
+    $fps = (Invoke-LabInput @{frames=20}).observedFps
+    $steps = [int][Math]::Clamp(1.14*$fps,20,68)
+    Send-TourKey 119 $steps ($steps+5)
     Save-TourState scientist
-    Send-TourKey 102 85 88
+    Send-TourKey 102 125 128
     Wait-TourStep Slash
     Start-Sleep -Milliseconds 1250
     Save-TourState hexed

@@ -25,7 +25,7 @@ internal sealed partial class SurfaceTour
         internal float Line => Route.Start.z + 11;
         internal bool Jumped;
         internal float TargetReady;
-        internal bool PendingSpawn;
+        internal RoleTypeId? PendingRole;
         internal bool Slashed;
         internal float ResolvedAt;
     }
@@ -43,16 +43,83 @@ internal sealed partial class SurfaceTour
     private static void FaceStart(Visitor v) =>
         TourRoute.Face(v.Player, v.Route.Start, v.Route.Start + Vector3.forward);
 
-    private static void PlaceTarget(Visitor v, bool scientist)
+    private static bool AsScientist(Scp953Role fox) =>
+        fox.TargetDisguiseSafe is Scp953RoleDisguise { TargetRole: RoleTypeId.Scientist };
+
+    private static bool NearColleague(Visitor v) => !v.PendingRole.HasValue && v.Target != null
+        && Vector3.Distance(v.Player.Position, v.Target.GetPosition()) <= 3;
+
+    private static void StartRevealed(Scp953Role fox)
+    {
+        // Replace the random disguise queued by the spawnpoint handler before its first Update.
+        if (!fox.SubroutineModule.TryGetSubroutine<Scp953PolymorphicAbility>(out var forms))
+            throw new InvalidOperationException("Missing SCP-953 form controller.");
+        if (!fox.TryGetOwner(out var hub)) throw new InvalidOperationException("Missing SCP-953 owner.");
+        var essence = hub.playerStats.GetModule<EssenceStat>();
+        essence.CurValue = essence.MaxValue;
+        forms.ServerRequestReveal(useEssence: false);
+    }
+
+    private static void BeginObservation(Visitor v)
+    {
+        PlaceTarget(v, RoleTypeId.Scp953);
+        Enter(v, Lesson.Watch);
+    }
+
+    private void ObserveDisguise(Visitor v)
+    {
+        if (!v.Route.Inside(v.Player.Position)) { BeginObservation(v); return; }
+        if (v.Target == null) throw new InvalidOperationException("Missing practice SCP-953.");
+        if (v.PendingRole.HasValue)
+        {
+            if (Now >= v.TargetReady) SpawnTarget(v);
+            return;
+        }
+        if (v.Target.roleManager.CurrentRole is not Scp953Role fox ||
+            !fox.SubroutineModule.TryGetSubroutine<Scp953PolymorphicAbility>(out var forms))
+            throw new InvalidOperationException("Practice SCP-953 unavailable.");
+        var essence = v.Target.playerStats.GetModule<EssenceStat>();
+        essence.CurValue = essence.MaxValue;
+        Vector3 delta = v.Target.GetPosition() - v.Player.Position;
+        bool watching = Vector3.Dot(v.Player.Camera.forward, delta.normalized) > 0.85f;
+        if (v.Step == Lesson.Watch)
+        {
+            if (fox.FullyDisguised && AsScientist(fox)) Enter(v, Lesson.Approach);
+            else if (fox.FullyRevealed && watching && Now >= v.VoiceEnds)
+            {
+                if (!Scp953DisguiseRegistry.TryGetDisguise(RoleTypeId.Scientist, out var scientist))
+                    throw new InvalidOperationException("Missing scientist disguise.");
+                // The observer may be the only scientist. Keep the dummy's own
+                // name instead of copying the observer's name onto the disguise.
+                forms.ServerRequestDisguise(scientist, useEssence: false, ClientDisguiseRequestType.DisguiseMenuSelf);
+            }
+        }
+        else if (v.Step == Lesson.Approach)
+        {
+            if (!watching || !NearColleague(v) || Now - v.Since < 1) return;
+            forms.ServerRequestReveal(useEssence: false);
+            Enter(v, Lesson.Retreat);
+        }
+        else if (fox.FullyRevealed && delta.magnitude >= 5 && Now >= v.VoiceEnds)
+        {
+            ClearTarget(v);
+            v.Route.RemoveRail();
+            Assign(v, RoleTypeId.Scp953);
+            FaceStart(v);
+            Enter(v, Lesson.Mask);
+        }
+    }
+
+    private static void PlaceTarget(Visitor v, RoleTypeId role)
     {
         ClearTarget(v);
         FaceStart(v);
-        Vector3 point = v.Route.Start + Vector3.forward * (scientist ? 1.65f : 6);
+        Vector3 point = v.Route.Start + Vector3.forward * 6;
         if (!TourRoute.Supported(point)) throw new InvalidOperationException("Target position unavailable.");
-        v.Target = DummyUtils.SpawnDummy(scientist ? "林博士" : v.LastTrial ? "警卫 02" : "警卫 01");
+        v.Target = DummyUtils.SpawnDummy(role == RoleTypeId.FacilityGuard ? (v.LastTrial ? "警卫 02" : "警卫 01") : "林博士");
         if (v.Target == null) throw new InvalidOperationException("Dummy unavailable.");
         // Let Mirror finish advertising the new hub and its stats before changing role.
-        v.PendingSpawn = true;
+        v.PendingRole = role;
         v.TargetReady = Now + 0.5f;
         v.Jumped = false;
         v.Slashed = false;
@@ -61,17 +128,18 @@ internal sealed partial class SurfaceTour
 
     private static void SpawnTarget(Visitor v)
     {
-        bool scientist = v.Step == Lesson.Bewitch;
+        var targetRole = v.PendingRole!.Value;
         var hub = v.Target!;
-        var point = v.Route.Start + Vector3.forward * (scientist ? 1.65f : 6);
-        hub.roleManager.ServerSetRole(scientist ? RoleTypeId.Scientist : RoleTypeId.FacilityGuard,
+        var point = v.Route.Start + Vector3.forward * 6;
+        hub.roleManager.ServerSetRole(targetRole,
             RoleChangeReason.RemoteAdmin, RoleSpawnFlags.None,
             role => ((FpcStandardRoleBase)role).FpcModule.Position = point);
         Player player = Player.Get(hub);
+        if (player.RoleBase is Scp953Role fox) StartRevealed(fox);
         player.ClearInventory();
         player.DisableEffect<SpawnProtected>();
         TourRoute.Face(player, point, v.Route.Start);
-        v.PendingSpawn = false;
+        v.PendingRole = null;
     }
 
     private static void ClearTarget(Visitor v)
@@ -79,7 +147,7 @@ internal sealed partial class SurfaceTour
         var hub = v.Target;
         var hold = v.Hold;
         v.Target = null;
-        v.PendingSpawn = false;
+        v.PendingRole = null;
         v.Hold = null;
         if (ReferenceEquals(hub, null)) return;
         // A skip can arrive between native contact and our next observation.
@@ -105,7 +173,7 @@ internal sealed partial class SurfaceTour
         v.FeedbackUntil = Now + 3;
         if (v.Step is Lesson.Mask or Lesson.Conceal) { FaceStart(v); Enter(v, v.Step, clip); return; }
         bool first = v.Step is Lesson.Bewitch or Lesson.Slash;
-        PlaceTarget(v, first);
+        PlaceTarget(v, first ? RoleTypeId.Scientist : RoleTypeId.FacilityGuard);
         Enter(v, first ? Lesson.Bewitch : v.LastTrial ? Lesson.Final :
             v.Player.RoleBase is Scp953Role { FullyRevealed: true } ? Lesson.Hunt : Lesson.Reveal, clip);
     }
@@ -117,19 +185,24 @@ internal sealed partial class SurfaceTour
         if (v.Hub.playerStats.TryGetModule<EssenceStat>(out var essence) && (fox.FullyDisguised || essence.CurValue < 50))
             essence.CurValue = essence.MaxValue;
 
-        if (v.PendingSpawn && v.Target != null)
+        if (v.PendingRole.HasValue && v.Target != null)
         {
             if (Now >= v.TargetReady) SpawnTarget(v);
             return;
         }
         if (v.Step == Lesson.Mask)
         {
-            // Before the starting form is assigned, TargetDisguiseSafe returns the
-            // reveal fallback. Only count a second, different completed form.
-            if (!fox.FullyDisguised || fox.CurDisguiseProcess.Target is not { } form) return;
-            v.InitialMask ??= form;
-            if (ReferenceEquals(v.InitialMask, form)) return;
-            PlaceTarget(v, true);
+            if (!fox.FullyDisguised) return;
+            if (!AsScientist(fox))
+            {
+                if (!v.StatueWarning && fox.TargetDisguiseSafe is Scp953RoleDisguise { TargetRole: RoleTypeId.Scp173 })
+                {
+                    v.StatueWarning = true;
+                    v.Voice.Play("statue", v.Player, 0);
+                }
+                return;
+            }
+            PlaceTarget(v, RoleTypeId.Scientist);
             Enter(v, Lesson.Bewitch);
             return;
         }
@@ -137,7 +210,7 @@ internal sealed partial class SurfaceTour
         if (v.Step == Lesson.Conceal)
         {
             if (!fox.FullyDisguised) return;
-            PlaceTarget(v, false);
+            PlaceTarget(v, RoleTypeId.FacilityGuard);
             Enter(v, Lesson.Reveal);
             return;
         }
@@ -147,9 +220,20 @@ internal sealed partial class SurfaceTour
         if (v.Step == Lesson.Bewitch)
         {
             // Fox Hunt also inflicts Hexed. Require a real Bewitch activation here.
-            if (hexed && fox.SubroutineModule.TryGetSubroutine<Scp953BewitchAbility>(out var spell)
+            if (fox.FullyDisguised && !AsScientist(fox))
+            {
+                ClearTarget(v);
+                Enter(v, Lesson.Mask);
+                return;
+            }
+            if (hexed && fox.CurDisguiseProcess.Previous is Scp953RoleDisguise { TargetRole: RoleTypeId.Scientist }
+                && fox.SubroutineModule.TryGetSubroutine<Scp953BewitchAbility>(out var spell)
                 && !spell.Cooldown.IsReady && v.Target.playerEffectsController.GetEffect<Concussed>().IsEnabled)
-                Enter(v, Lesson.Slash);
+            {
+                if (!NearColleague(v))
+                    ResetTrial(v, "显形太早了  ·  穿着白大褂靠近后再魅惑", "");
+                else Enter(v, Lesson.Slash);
+            }
             return;
         }
         if (v.Step == Lesson.Slash)
@@ -214,7 +298,7 @@ internal sealed partial class SurfaceTour
         }
         if (!stolen) { ResetTrial(v, "拖过橙线后，按右键夺取身份", "wrong"); return; }
         v.LastTrial = true;
-        PlaceTarget(v, false);
+        PlaceTarget(v, RoleTypeId.FacilityGuard);
         Enter(v, Lesson.Final);
     }
 }

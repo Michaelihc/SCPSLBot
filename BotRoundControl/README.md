@@ -26,11 +26,14 @@ Use the default game bindings shown in the prompts or your rebound equivalents.
 
 - Follow the directions from Gate A to the CASSIE roller, then follow the road into
   the Gate B warehouse. Walk up to each checkpoint to advance.
-- In your own practice room, change disguises, Bewitch a scientist and land a Slash
-  while the curse lasts. Disguise yourself again, reveal, and use Fox Hunt to Hex a guard.
+- As a scientist, watch a second SCP-953 take the form of a colleague. Approach the
+  disguised dummy, then back away when it reveals itself.
+- Swap roles and choose Scientist in the human disguise menu. Get within three metres,
+  Bewitch the scientist and land a Slash while the curse lasts. Disguise yourself
+  again, reveal, and use Fox Hunt to Hex a guard.
   Charge a Pounce, drag the guard across the orange stripe and steal the guard's identity.
   Repeat the grapple with a second guard and choose Kill before time runs out.
-- The targets are native human dummies. Practice replenishes Essence. Only you hear your
+- The demonstration and targets use native dummies. Practice replenishes Essence. Only you hear your
   guide. A missed attack or expired curse gives you another attempt.
 - Use `.tour retry` to return to the current checkpoint, `.tour skip` to opt out,
   `.tour` for the full course, or `.tour 953` for practice alone. The practice shortcut
