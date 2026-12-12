@@ -50,7 +50,7 @@ internal sealed partial class SurfaceTour
         internal readonly float ReadyAt = Now + 3;
         internal int Lane;
         internal RoleTypeId? Assigning;
-        internal bool Pounced;
+        internal bool Pounced, LoadoutCleared;
         internal Visitor(Player player)
         {
             Player = player;
@@ -66,7 +66,7 @@ internal sealed partial class SurfaceTour
     internal SurfaceTour(BotRoundControl.BotRoundControlPlugin plugin, IHintDisplayProvider display)
     {
         hints = display;
-        history = plugin.GetConfigPath("tour-15.seen");
+        history = Path.Combine(plugin.GetConfigDirectory().FullName, "tour-15.seen");
         if (File.Exists(history)) seen.UnionWith(File.ReadLines(history));
     }
 

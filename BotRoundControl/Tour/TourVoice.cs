@@ -23,9 +23,11 @@ internal sealed class TourVoice
         int id = Enumerable.Range(1, 255).Reverse()
             .FirstOrDefault(i => SpeakerToy.List.All(s => s.ControllerId != i));
         if (id == 0) throw new InvalidOperationException("No free speaker controller.");
-        speaker = SpeakerToy.Create(networkSpawn: false) ?? throw new InvalidOperationException("No speaker prefab.");
+        speaker = SpeakerToy.Create(new Vector3(0, 300, 0), networkSpawn: false) ?? throw new InvalidOperationException("No speaker prefab.");
         speaker.ControllerId = (byte)id;
         speaker.IsSpatial = false;
+        // Native playback still distance-culls non-spatial speakers.
+        speaker.MaxDistance = 500f;
         speaker.Volume = 0.85f;
         speaker.Spawn();
     }

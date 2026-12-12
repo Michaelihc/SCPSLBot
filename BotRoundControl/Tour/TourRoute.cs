@@ -41,7 +41,7 @@ internal sealed class TourRoute
         waypoint.VisualizeBounds = false;
         waypoint.Spawn();
 
-        Color slate = new Color32(38, 51, 65, 255);
+        Color slate = new Color32(77, 94, 113, 255);
         Color teal = new Color32(64, 223, 208, 255);
         Color amber = new Color32(255, 160, 60, 255);
         Block(new(0, -0.25f, 0), new(22, 0.5f, 30), slate);
@@ -54,7 +54,7 @@ internal sealed class TourRoute
                 Court + new Vector3(0, 6, 7 * side), Quaternion.identity, Vector3.one));
             toys.Add(light);
             light.Type = LightType.Point;
-            light.Intensity = 15;
+            light.Intensity = 260;
             light.Color = Color.white;
             light.Range = 22;
             light.IsStatic = true;

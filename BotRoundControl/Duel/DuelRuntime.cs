@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using LabApi.Events.Arguments.PlayerEvents;
-using LabApi.Events.Arguments.ServerEvents;
 using LabApi.Events.Handlers;
 using LabApi.Features.Wrappers;
 using Logger = LabApi.Features.Console.Logger;
@@ -90,7 +89,7 @@ internal sealed partial class DuelRuntime
     {
         enabled = true;
         display?.Enable();
-        ServerEvents.MapGenerated += OnMapGenerated;
+        ServerEvents.WaitingForPlayers += PrepareArena;
         ServerEvents.RoundRestarted += OnRestart;
         PlayerEvents.InteractedToy += OnInteracted;
         PlayerEvents.ShootingWeapon += OnShooting;
@@ -98,14 +97,15 @@ internal sealed partial class DuelRuntime
         PlayerEvents.Death += OnDeath;
         PlayerEvents.ChangedRole += OnChangedRole;
         PlayerEvents.Left += OnLeft;
-        OnMapGenerated();
+        // The 15.0 toy cache is registered after map generation, before WaitingForPlayers.
+        if (Round.IsRoundStarted) PrepareArena();
         pump = Timing.RunCoroutine(Pump());
     }
     internal void Disable()
     {
         enabled = false;
         Timing.KillCoroutines(pump);
-        ServerEvents.MapGenerated -= OnMapGenerated;
+        ServerEvents.WaitingForPlayers -= PrepareArena;
         ServerEvents.RoundRestarted -= OnRestart;
         PlayerEvents.InteractedToy -= OnInteracted;
         PlayerEvents.ShootingWeapon -= OnShooting;
@@ -117,7 +117,7 @@ internal sealed partial class DuelRuntime
         arena.Destroy();
         display?.Disable();
     }
-    private void OnMapGenerated()
+    private void PrepareArena()
     {
         Reset(true);
         Room? surface = Room.List.FirstOrDefault(r => r.Zone == MapGeneration.FacilityZone.Surface);
@@ -127,7 +127,6 @@ internal sealed partial class DuelRuntime
         Logger.Info($"[DuelArena] Model spawned: {arena.PrimitiveCount} primitives, {arena.LightCount} lights, {arena.TextCount} texts; {Status}");
     }
     private void OnRestart() { Reset(false); arena.Destroy(); }
-    private void OnMapGenerated(MapGeneratedEventArgs ev) => OnMapGenerated();
 
     internal bool Enter(Player player, string userId)
     {

@@ -41,13 +41,13 @@ internal sealed partial class SurfaceTour
                 {
                     case 0:
                         Assign(visitor, RoleTypeId.NtfPrivate);
-                        TourRoute.Face(visitor.Player, route.GateA, route.Cassie);
+                        TourRoute.Face(visitor.Player, route.GateA, route.GateA + Quaternion.Euler(0, 33, 0) * Vector3.forward);
                         break;
                     case 1:
                         TourRoute.Face(visitor.Player, route.Cassie, route.GateB);
                         break;
                     case 2:
-                        TourRoute.Face(visitor.Player, route.GateB, route.GateA);
+                        TourRoute.Face(visitor.Player, route.GateB, route.GateB + Vector3.forward);
                         break;
                     case 3:
                         Vector3 lane = TourRoute.Lane(visitor.Lane);
@@ -84,6 +84,13 @@ internal sealed partial class SurfaceTour
     {
         Player player = visitor.Player;
         if (player.RoleBase is not Scp953Role fox) { Release(visitor, false); return; }
+        // The native starting disguise grants a loadout after the role change.
+        // Remove it before revealing can scatter pickups across the practice court.
+        if (!visitor.LoadoutCleared && fox.FullyDisguised)
+        {
+            player.ClearInventory();
+            visitor.LoadoutCleared = true;
+        }
         if (!TourRoute.Inside(player.Position))
         {
             Vector3 lane = TourRoute.Lane(visitor.Lane);
@@ -107,6 +114,7 @@ internal sealed partial class SurfaceTour
             0 => ("A 门  /  客梯", "前往广播室入口  ·  " + TourRoute.Directions(player, route.Cassie)),
             1 => ("广播室  /  桥上是核弹启动台，桥下是深坑", "前往 B 门  ·  " + TourRoute.Directions(player, route.GateB)),
             2 => ("B 门  /  仓库与斜行货梯", "集合时说清门名  ·  下一站进入独立练习场"),
+            3 when ends - Now > 9 => ("SCP-953  /  寻找同伴", "留意 SCP 队友的轮廓  ·  队友也能认出伪装中的你"),
             3 => ("SCP-953  /  混入人群", "Z 选择伪装  ·  人形可模仿使用物品  ·  伪装时按 V 就近说话"),
             4 => ("妖力  /  练习时已补满", "开局等待后，伪装恢复至 50%  ·  靠近人类或受伤可积攒更多"),
             5 => ("显形  /  50% 妖力起", revealed ? "已显形  ·  左键爪击  ·  对受诅咒的目标伤害更高" :
