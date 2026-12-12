@@ -32,7 +32,7 @@ internal sealed class TourVoice
         speaker.Spawn();
     }
 
-    public float Play(string name, IEnumerable<Player> audience, float delay)
+    public float Play(string name, Player player, float delay)
     {
         Timing.KillCoroutines(playback);
         using var stream = typeof(TourVoice).Assembly.GetManifestResourceStream("Tour." + name + ".frames")
@@ -41,11 +41,11 @@ internal sealed class TourVoice
         var packets = new List<byte[]>();
         while (stream.Position < stream.Length)
             packets.Add(reader.ReadBytes(reader.ReadByte()));
-        playback = Timing.RunCoroutine(StreamPackets(packets, audience, delay));
+        playback = Timing.RunCoroutine(StreamPackets(packets, player, delay));
         return delay + packets.Count * 0.01f;
     }
 
-    private IEnumerator<float> StreamPackets(List<byte[]> packets, IEnumerable<Player> audience, float delay)
+    private IEnumerator<float> StreamPackets(List<byte[]> packets, Player player, float delay)
     {
         double next = Time.realtimeSinceStartupAsDouble + delay;
         foreach (byte[] data in packets)
@@ -53,12 +53,9 @@ internal sealed class TourVoice
             while (Time.realtimeSinceStartupAsDouble < next) yield return Timing.WaitForOneFrame;
             if (speaker == null || speaker.IsDestroyed) yield break;
             var message = new AudioMessage(speaker.ControllerId, data, data.Length);
-            foreach (Player player in audience)
-            {
-                if (player.IsDestroyed || player.ReferenceHub == null || !player.IsReady) continue;
-                try { player.Connection.Send(message); }
-                catch (Exception ex) { Logger.Warn("[SurfaceTour] " + ex.Message); }
-            }
+            if (player.IsDestroyed || player.ReferenceHub == null || !player.IsReady) yield break;
+            try { player.Connection.Send(message); }
+            catch (Exception ex) { Logger.Warn("[SurfaceTour] " + ex.Message); yield break; }
             next = Math.Max(next + 0.01, Time.realtimeSinceStartupAsDouble - 0.05);
         }
     }

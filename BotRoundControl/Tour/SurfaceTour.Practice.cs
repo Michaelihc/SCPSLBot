@@ -1,0 +1,180 @@
+#nullable enable
+using System;
+using System.Linq;
+using CustomPlayerEffects;
+using LabApi.Features.Wrappers;
+using Mirror;
+using NetworkManagerUtils.Dummies;
+using PlayerRoles;
+using PlayerRoles.FirstPersonControl;
+using PlayerRoles.PlayableScps.Scp953;
+using UnityEngine;
+using Logger = LabApi.Features.Console.Logger;
+using Grapple = PlayerRoles.PlayableScps.Scp953.Scp953GrapplePhysicsSimulator;
+
+namespace SCPSLBot.Warmup;
+
+internal sealed partial class SurfaceTour
+{
+    private sealed partial class Visitor
+    {
+        internal ReferenceHub? Target;
+        internal Grapple? Hold;
+        internal float CaughtAt, CaughtZ;
+        internal float Line => Route.Start.z + 11;
+        internal bool Jumped;
+    }
+
+    private static bool Hunting(Scp953Role fox) =>
+        fox.SubroutineModule.TryGetSubroutine<Scp953FoxHuntAbility>(out var hunt) && hunt.IsHunting.FullyTrue;
+
+    private static bool HexedTarget(Visitor v) =>
+        v.Target != null && v.Target.playerEffectsController.GetEffect<Hexed>().IsEnabled;
+
+    private static bool AllowsHit(Visitor v, Scp953DamageHandler hit) =>
+        hit.DamageType == Scp953DamageType.Grappled ||
+        (v.Step == Lesson.Slash && hit.DamageType == Scp953DamageType.Slash && HexedTarget(v));
+
+    private static void FaceStart(Visitor v) =>
+        TourRoute.Face(v.Player, v.Route.Start, v.Route.Start + Vector3.forward);
+
+    private static void PlaceTarget(Visitor v, bool scientist)
+    {
+        ClearTarget(v);
+        FaceStart(v);
+        Vector3 point = v.Route.Start + Vector3.forward * (scientist ? 1.65f : 6);
+        if (!TourRoute.Supported(point)) throw new InvalidOperationException("Target position unavailable.");
+        v.Target = DummyUtils.SpawnDummy(scientist ? "林博士" : v.LastTrial ? "警卫 02" : "警卫 01");
+        if (v.Target == null) throw new InvalidOperationException("Dummy unavailable.");
+        var player = Player.Get(v.Target);
+        player.SetRole(scientist ? RoleTypeId.Scientist : RoleTypeId.FacilityGuard, RoleChangeReason.RemoteAdmin, RoleSpawnFlags.None);
+        player.ClearInventory();
+        player.IsGodModeEnabled = false;
+        player.DisableEffect<SpawnProtected>();
+        TourRoute.Face(player, point, v.Route.Start);
+        v.Jumped = false;
+        v.Hold = null;
+    }
+
+    private static void ClearTarget(Visitor v)
+    {
+        var hub = v.Target;
+        v.Target = null;
+        v.Hold = null;
+        if (ReferenceEquals(hub, null)) return;
+        if (v.Hub != null && Grapple.TryGetDraggedInstance(v.Hub, out var hold)
+            && hub != null && hold.VictimAliveNetId == hub.netId)
+            hold.VictimsFate = Grapple.Fate.Abandoned;
+        foreach (var body in Ragdoll.List.Where(r => !r.IsDestroyed && ReferenceEquals(r.Base.Info.OwnerHub, hub)).ToArray())
+            body.Destroy();
+        if (hub != null) NetworkServer.Destroy(hub.gameObject);
+    }
+
+    private static void ResetTrial(Visitor v, string reason, string clip)
+    {
+        v.Feedback = reason;
+        v.FeedbackUntil = Now + 3;
+        if (v.Step == Lesson.Mask) { FaceStart(v); Enter(v, Lesson.Mask, clip); return; }
+        bool first = v.Step is Lesson.Bewitch or Lesson.Slash;
+        PlaceTarget(v, first);
+        Enter(v, first ? Lesson.Bewitch : v.LastTrial ? Lesson.Final :
+            v.Step == Lesson.Conceal ? Lesson.Conceal : Lesson.Reveal, clip);
+    }
+
+    private static void Practice(Visitor v, Scp953Role fox)
+    {
+        if (!v.Route.Inside(v.Player.Position)) { FaceStart(v); return; }
+        if (fox.FullyDisguised && v.Player.Items.Any()) v.Player.ClearInventory();
+        if (v.Hub.playerStats.TryGetModule<EssenceStat>(out var essence) && (fox.FullyDisguised || essence.CurValue < 50))
+            essence.CurValue = essence.MaxValue;
+
+        if (v.Step == Lesson.Mask)
+        {
+            if (!fox.FullyDisguised) return;
+            v.InitialMask ??= fox.TargetDisguiseSafe;
+            if (ReferenceEquals(v.InitialMask, fox.TargetDisguiseSafe)) return;
+            PlaceTarget(v, true);
+            Enter(v, Lesson.Bewitch);
+            return;
+        }
+        if (v.Step is Lesson.Drag or Lesson.Steal) { ObserveDrag(v, fox); return; }
+        if (v.Step == Lesson.Conceal)
+        {
+            if (!fox.FullyDisguised) return;
+            PlaceTarget(v, false);
+            Enter(v, Lesson.Reveal);
+            return;
+        }
+        if (v.Target == null) { ResetTrial(v, "目标已重置", ""); return; }
+        bool hexed = HexedTarget(v);
+        bool hunting = Hunting(fox);
+        if (v.Step == Lesson.Bewitch)
+        {
+            // Fox Hunt also inflicts Hexed. Require a real Bewitch activation here.
+            if (hexed && fox.SubroutineModule.TryGetSubroutine<Scp953BewitchAbility>(out var spell)
+                && !spell.Cooldown.IsReady && v.Target.playerEffectsController.GetEffect<Concussed>().IsEnabled)
+                Enter(v, Lesson.Slash);
+            return;
+        }
+        if (v.Step == Lesson.Slash)
+        {
+            if (v.Target.playerStats.GetModule<PlayerStatsSystem.HealthStat>().CurValue < 100 || !v.Target.IsAlive())
+            {
+                ClearTarget(v);
+                Enter(v, Lesson.Conceal);
+            }
+            else if (!hexed) ResetTrial(v, "诅咒已消失  ·  重新伪装后再魅惑", "expired");
+            return;
+        }
+        if (v.Step == Lesson.Reveal && fox.FullyRevealed) Enter(v, Lesson.Hunt);
+        if (v.Step is Lesson.Hunt or Lesson.Final && hunting && hexed)
+            Enter(v, Lesson.Pounce, v.LastTrial ? "" : "pounce");
+        if (!fox.SubroutineModule.TryGetSubroutine<Scp953PounceAbility>(out var leap)) return;
+        if (leap.State == Scp953PounceState.LandGrapple && Grapple.TryGetDraggedInstance(v.Hub, out var hold)
+            && hold.VictimAliveNetId == v.Target.netId)
+        {
+            v.Hold = hold;
+            v.CaughtAt = Now;
+            v.CaughtZ = v.Player.Position.z;
+            Enter(v, Lesson.Drag);
+            return;
+        }
+        if (leap.State == Scp953PounceState.Triggered) { v.Jumped = true; return; }
+        if (v.Jumped || leap.State is Scp953PounceState.LandMiss or Scp953PounceState.LandHitRegular)
+            ResetTrial(v, "扑袭未命中  ·  对准警卫的上身", "miss");
+        else if (v.Step == Lesson.Pounce && (!hexed || !hunting))
+            ResetTrial(v, "重新进入狐狩，诅咒警卫", "expired");
+    }
+
+    private static void ObserveDrag(Visitor v, Scp953Role fox)
+    {
+        // While the victim is held, the server simulator keeps the victim's FPC
+        // at the attacker's position. Require both to cross the stripe alive.
+        if (v.Hold != null && v.Hold.VictimsFate == Grapple.Fate.DraggedAlive && v.Target != null)
+        {
+            if (v.Step == Lesson.Drag && v.Player.Position.z >= v.Line && v.Target.GetPosition().z >= v.Line
+                && v.Player.Position.z - v.CaughtZ >= 2 && Now - v.CaughtAt < 6)
+                Enter(v, Lesson.Steal, v.LastTrial ? "" : "steal");
+            return;
+        }
+        float elapsed = Now - v.CaughtAt;
+        bool stolen = fox.FullyDisguised && fox.SubroutineModule.TryGetSubroutine<Scp953DisguiseController>(out var mask)
+            && mask.HasStolenNickname && mask.CurrentNickname == "警卫 01";
+        Logger.Info($"[SurfaceTour] resolved lane={v.Lane} dragged={v.Step == Lesson.Steal} stolen={stolen} elapsed={elapsed:F1}");
+        if (v.Step == Lesson.Drag) { ResetTrial(v, "先拖过橙线，再选择", "early"); return; }
+        if (v.LastTrial)
+        {
+            // The game also chooses Kill on timeout. A deliberate Kill resolves
+            // after a 1.5 s animation, before that automatic choice can finish.
+            if (!fox.FullyRevealed || elapsed >= 7.4f || v.Target == null || v.Target.IsAlive())
+            { ResetTrial(v, "拖过橙线后，及时按左键击杀", ""); return; }
+            ClearTarget(v);
+            Enter(v, Lesson.Finish);
+            return;
+        }
+        if (!stolen) { ResetTrial(v, "拖过橙线后，按右键夺取身份", "wrong"); return; }
+        v.LastTrial = true;
+        PlaceTarget(v, false);
+        Enter(v, Lesson.Final);
+    }
+}

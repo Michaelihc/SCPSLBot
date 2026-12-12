@@ -1,6 +1,5 @@
 #nullable enable
 using System;
-using System.Linq;
 using LabApi.Features.Wrappers;
 using PlayerRoles;
 using PlayerRoles.PlayableScps.Scp953;
@@ -12,130 +11,145 @@ namespace SCPSLBot.Warmup;
 
 internal sealed partial class SurfaceTour
 {
-    private static readonly (string Clip, int Seconds)[] Lessons =
+    private enum Lesson
     {
-        ("gateA", 15), ("cassie", 21), ("gateB", 12),
-        ("fox", 15), ("essence", 14), ("reveal", 16),
-        ("hunt", 16), ("pounce", 18), ("exit", 14)
-    };
-
-    private void Advance()
-    {
-        if (++step == Lessons.Length)
-        {
-            foreach (var visitor in group.Values.ToArray())
-            {
-                if (!visitor.Valid) { Release(visitor, false); continue; }
-                Remember(visitor);
-                Release(visitor, true);
-                visitor.Player.SendBroadcast("15.0 导览结束 · 已返回热身 · 输入 .tour 重温", 5);
-            }
-            return;
-        }
-        var lesson = Lessons[step];
-        Logger.Info($"[SurfaceTour] {lesson.Clip} · {group.Count} visitors");
-        foreach (var visitor in group.Values.ToArray())
-        {
-            try
-            {
-                switch (step)
-                {
-                    case 0:
-                        Assign(visitor, RoleTypeId.NtfPrivate);
-                        TourRoute.Face(visitor.Player, route.GateA, route.GateA + Quaternion.Euler(0, 33, 0) * Vector3.forward);
-                        break;
-                    case 1:
-                        TourRoute.Face(visitor.Player, route.Cassie, route.GateB);
-                        break;
-                    case 2:
-                        TourRoute.Face(visitor.Player, route.GateB, route.GateB + Vector3.forward);
-                        break;
-                    case 3:
-                        Vector3 lane = TourRoute.Lane(visitor.Lane);
-                        if (!TourRoute.Supported(lane)) throw new InvalidOperationException("Practice lane unavailable.");
-                        Assign(visitor, RoleTypeId.Scp953);
-                        TourRoute.Face(visitor.Player, lane, lane + Vector3.forward);
-                        break;
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.Warn("[SurfaceTour] " + ex.Message);
-                Release(visitor, true);
-            }
-        }
-        // Let the joining client settle and the native SCP-953 spawn line finish.
-        float delay = step switch { 0 => 2.5f, 3 => 4f, _ => 0.35f };
-        float duration = voice.Play(lesson.Clip, group.Values.Select(v => v.Player), delay);
-        ends = Now + Mathf.Max(lesson.Seconds, duration + 1);
+        GateA, Cassie, GateB, Mask, Bewitch, Slash, Conceal, Reveal, Hunt, Pounce, Drag, Steal, Final, Finish
     }
 
-    private void Assign(Visitor visitor, RoleTypeId role)
+    private sealed partial class Visitor
     {
-        visitor.Assigning = role;
+        internal Lesson Step;
+        internal float Since, Deadline, VoiceEnds;
+        internal bool Retry, LastTrial;
+        internal object? InitialMask;
+        internal string Feedback = "";
+        internal float FeedbackUntil;
+    }
+
+    private static void Enter(Visitor v, Lesson step, string? clip = null)
+    {
+        v.Step = step;
+        v.Since = Now;
+        Logger.Info($"[SurfaceTour] {step} lane={v.Lane} final={v.LastTrial}");
+        float delay = step switch { Lesson.GateA => 2.5f, Lesson.Mask => 4f, _ => 0.05f };
+        string name = clip ?? (step == Lesson.GateA ? "gateA" : step == Lesson.GateB ? "gateB" : step.ToString().ToLowerInvariant());
+        if (name.Length > 0) v.VoiceEnds = Now + v.Voice.Play(name, v.Player, delay);
+    }
+
+    private void Begin(Visitor v)
+    {
+        v.Deadline = Now + 420;
+        Assign(v, RoleTypeId.NtfPrivate);
+        TourRoute.Face(v.Player, v.Route.GateA, v.Route.GateA + Quaternion.Euler(0, 33, 0) * Vector3.forward);
+        Enter(v, Lesson.GateA);
+    }
+
+    private void Assign(Visitor v, RoleTypeId role)
+    {
+        v.Assigning = role;
         try
         {
-            var player = visitor.Player;
-            player.SetRole(role, RoleChangeReason.RemoteAdmin, RoleIntro.Flags(RoleSpawnFlags.UseSpawnpoint, IntroIntent.Hidden));
-            if (player.Role != role || !Owns(visitor.Hub)) throw new InvalidOperationException("Tour role rejected.");
-            player.ClearInventory();
+            v.Player.SetRole(role, RoleChangeReason.RemoteAdmin, RoleIntro.Flags(RoleSpawnFlags.UseSpawnpoint, IntroIntent.Hidden));
+            if (v.Player.Role != role || !Owns(v.Hub)) throw new InvalidOperationException("Tour role rejected.");
+            v.Player.ClearInventory();
         }
-        finally { visitor.Assigning = null; }
+        finally { v.Assigning = null; }
     }
 
-    private void ObserveFox(Visitor visitor)
+    private static bool CanRetry(Visitor v) => v.Step is not (Lesson.Drag or Lesson.Steal or Lesson.Finish)
+        && Now - v.Since > 2 && !Scp953GrapplePhysicsSimulator.TryGetDraggedInstance(v.Hub, out _);
+
+    private void Observe(Visitor v, bool refresh)
     {
-        Player player = visitor.Player;
-        if (player.RoleBase is not Scp953Role fox) { Release(visitor, false); return; }
-        // The native starting disguise grants a loadout after the role change.
-        // Remove it before revealing can scatter pickups across the practice court.
-        if (!visitor.LoadoutCleared && fox.FullyDisguised)
+        var player = v.Player;
+        var route = v.Route;
+        if (Now >= v.Deadline)
         {
-            player.ClearInventory();
-            visitor.LoadoutCleared = true;
+            Release(v, true);
+            player.SendBroadcast("练习时间已到。输入 .tour 重新参加。", 5);
+            return;
         }
-        if (!TourRoute.Inside(player.Position))
+        if (v.Retry)
         {
-            Vector3 lane = TourRoute.Lane(visitor.Lane);
-            TourRoute.Face(player, lane, lane + Vector3.forward);
+            v.Retry = false;
+            if (v.Step <= Lesson.GateB)
+            {
+                bool first = v.Step == Lesson.GateA;
+                Vector3 point = first ? route.GateA : route.Cassie;
+                TourRoute.Face(player, point, first ? point + Quaternion.Euler(0, 33, 0) * Vector3.forward : route.GateB);
+                Enter(v, first ? Lesson.GateA : Lesson.Cassie);
+            }
+            else if (CanRetry(v)) ResetTrial(v, "已返回起点", "");
         }
-        if (visitor.Hub.playerStats.TryGetModule<EssenceStat>(out var essence)
-            && (step <= 5 || essence.CurValue < 60)) essence.CurValue = essence.MaxValue;
-        visitor.Pounced |= fox.SubroutineModule.TryGetSubroutine<Scp953PounceAbility>(out var leap)
-            && leap.State is Scp953PounceState.Triggered or Scp953PounceState.LandMiss or Scp953PounceState.LandHitRegular;
+        switch (v.Step)
+        {
+            case Lesson.GateA:
+                if (Vector3.Distance(player.Position, route.Cassie) < 3.5f && Now >= v.VoiceEnds)
+                    Enter(v, Lesson.Cassie);
+                break;
+            case Lesson.Cassie:
+                if (Vector3.Distance(player.Position, route.GateB) < 5 && Now >= v.VoiceEnds)
+                    Enter(v, Lesson.GateB);
+                break;
+            case Lesson.GateB:
+                if (Now < v.VoiceEnds) break;
+                if (!TourRoute.Supported(route.Start)) throw new InvalidOperationException("Practice floor unavailable.");
+                Assign(v, RoleTypeId.Scp953);
+                FaceStart(v);
+                Enter(v, Lesson.Mask);
+                break;
+            case Lesson.Finish:
+                if (Now < v.VoiceEnds + 1) break;
+                Remember(v);
+                Release(v, true);
+                player.SendBroadcast("15.0 导览完成  ·  已返回热身  ·  输入 .tour 重温", 5);
+                return;
+            default:
+                if (player.RoleBase is not Scp953Role fox) { Release(v, false); return; }
+                Practice(v, fox);
+                break;
+        }
+        if (refresh && Owns(v.Hub)) Guide(v);
     }
 
-    private void Guide(Visitor visitor)
+    private void Guide(Visitor v)
     {
-        Player player = visitor.Player;
-        var fox = player.RoleBase as Scp953Role;
+        Player p = v.Player;
+        var fox = p.RoleBase as Scp953Role;
         bool revealed = fox?.FullyRevealed == true;
-        bool hunting = fox != null && fox.SubroutineModule.TryGetSubroutine<Scp953FoxHuntAbility>(out var hunt)
-            && hunt.IsHunting.FullyTrue;
-        var (title, prompt) = step switch
+        bool hunting = fox != null && Hunting(fox);
+        string title = v.LastTrial ? "最后一名警卫" : "SCP-953";
+        string control = hunting ? "按 C 退出狐狩" : "按住 R 重新伪装";
+        string charge = "按住右键蓄力，准星对准警卫，按左键扑袭";
+        var (heading, prompt) = v.Step switch
         {
-            0 => ("A 门  /  客梯", "上台阶，前往广播室卷帘门  ·  " + TourRoute.Directions(player, route.Cassie)),
-            1 => ("广播室  /  桥上是核弹启动台，桥下是深坑", "沿雪地绕到 B 门  ·  " + TourRoute.Directions(player, route.GateB)),
-            2 => ("B 门  /  仓库与斜行货梯", "集合时说清门名  ·  下一站进入独立练习场"),
-            3 when ends - Now > 11 => ("SCP-953  /  寻找同伴", "留意 SCP 队友的轮廓  ·  队友也能认出伪装中的你"),
-            3 => ("SCP-953  /  混入人群", "按 Z 选择伪装  ·  人形可模仿使用物品  ·  伪装时按 V 就近说话"),
-            4 => ("妖力  /  练习时已补满", "开局等待后，伪装恢复至 50%  ·  靠近人类或受伤可积攒更多"),
-            5 => ("显形  /  50% 妖力起", revealed ? "已显形  ·  左键爪击  ·  对受诅咒的目标伤害更高" :
-                "长按 R 显形  ·  妖力超过 75% 时长按 F 魅惑并诅咒附近人类"),
-            6 => ("狐狩  /  移速更快，妖力消耗更大", !revealed ? "先长按 R 显形" :
-                hunting ? "已进入狐狩  ·  视野内的近处人类会被诅咒，此时无法爪击" : "按一下 C 进入狐狩"),
-            7 => ("扑袭  /  瞄准橙色标线", visitor.Pounced ? "扑袭成功  ·  擒住受诅咒的目标后可夺取身份或恢复妖力与护盾" :
-                !revealed ? "先长按 R 显形" : !hunting ? "按一下 C 进入狐狩" : "按住右键蓄力，再按左键扑出"),
-            _ => ("重新伪装  /  妖力耗尽时自动伪装", hunting ? "按一下 C 退出狐狩" :
-                revealed ? "长按 R 恢复上次伪装，或按 Z 选择新身份" : "已伪装  ·  与队友约定暗号，别只凭外观认人")
+            Lesson.GateA => ("A 门  /  客梯", "上台阶，靠近广播室卷帘门  ·  " + TourRoute.Directions(p, v.Route.Cassie)),
+            Lesson.Cassie => ("广播室  /  核弹启动台在桥上", "穿过雪地，到达 B 门仓库入口  ·  " + TourRoute.Directions(p, v.Route.GateB)),
+            Lesson.GateB => ("B 门  /  斜行货梯", "已找到两座电梯的入口  ·  下一站  SCP-953"),
+            Lesson.Mask => ("多形态  /  更换伪装", revealed ? control : "按 Z 打开伪装菜单，选择另一种形态"),
+            Lesson.Bewitch => ("魅惑  /  妖力高于 75%", revealed ? control : "靠近科学家，按住 F 显形并诅咒他"),
+            Lesson.Slash => ("诅咒  /  爪击伤害提高", hunting ? "按 C 退出狐狩" : "靠近带轮廓的科学家，按左键爪击"),
+            Lesson.Conceal => ("重新伪装", control),
+            Lesson.Reveal => ("显形  /  至少需要 50% 妖力", "按住 R 显形，保持与警卫的距离"),
+            Lesson.Hunt => ("狐狩  /  诅咒视线内的人类", !revealed ? "按住 R 显形" : hunting ? "退出狐狩，面向警卫再试" : "面向警卫，按 C 进入狐狩"),
+            Lesson.Pounce => (title + "  /  扑袭", charge),
+            Lesson.Drag => ("擒抱  /  拖过橙线再选择", $"按住 W 拖走警卫  ·  前进 {Mathf.Max(0, Mathf.CeilToInt(v.Line - p.Position.z))} 米  ·  {Seconds(v)} 秒"),
+            Lesson.Steal => ("擒抱  /  " + Seconds(v) + " 秒", v.LastTrial ? "按左键击杀，恢复妖力和休谟护盾" : "按右键伪装成这名警卫"),
+            Lesson.Final => (title + "  /  擒抱后选择击杀", Now - v.Since < 6 ? "独自完成显形、狐狩和扑袭" :
+                !revealed ? "按住 R 显形" : !hunting ? "面向警卫按 C 进入狐狩" : charge),
+            _ => ("练习完成", "您已掌握魅惑、爪击、擒抱和两种处决方式")
         };
-        Show(visitor, title, prompt, $"{Mathf.CeilToInt(ends - Now)} 秒");
+        if (Now < v.FeedbackUntil) heading = v.Feedback;
+        string footer = $"15.0  ·  {(v.Step <= Lesson.GateB ? "地表" : v.LastTrial ? "实战" : v.Step <= Lesson.Conceal ? "潜伏" : "追猎")}  ·  .tour retry 重试  ·  .tour skip 跳过";
+        if (v.Deadline - Now < 45) footer = $"剩余 {Mathf.CeilToInt(v.Deadline - Now)} 秒  ·  " + footer;
+        Show(v, heading, prompt, footer);
     }
 
-    private void Show(Visitor visitor, string title, string prompt, string time = "")
+    private static int Seconds(Visitor v) => Mathf.Max(0, Mathf.CeilToInt(v.CaughtAt + 6 - Now));
+
+    private void Show(Visitor visitor, string title, string prompt, string footer = ".tour skip 跳过")
     {
-        string progress = time.Length == 0 ? "" : $"  ·  {step + 1}/{Lessons.Length}  ·  {time}";
-        string text = $"<color=#87F3E0><b>{title}</b></color>\n{prompt}\n<size=18><color=#D8E1EC>15.0{progress}  ·  .tour skip 跳过</color></size>";
+        string text = $"<color=#87F3E0><b>{title}</b></color>\n{prompt}\n<size=18><color=#D8E1EC>{footer}</color></size>";
         hints.Show(visitor.Player, new HintRequest(Tag, text, 1.5f, 0, 315, 26));
     }
 }

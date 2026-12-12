@@ -27,21 +27,17 @@ internal sealed partial class SurfaceTour
     private readonly List<Visitor> waiting = new();
     private readonly Dictionary<ReferenceHub, Visitor> group = new(ManagedReferenceComparer<ReferenceHub>.Instance);
     private readonly Dictionary<string, float> replayAfter = new();
-    private readonly TourRoute route = new();
-    private readonly TourVoice voice = new();
     private readonly IHintDisplayProvider hints;
     private readonly string history;
     private readonly HashSet<string> seen = new();
     private CoroutineHandle pump;
     private float nextUpdate;
-    private float ends;
-    private int step = -1;
     private bool blocked;
     private bool historyUnavailable;
     private static float Now => Time.realtimeSinceStartup;
     private static bool Active => WarmupManager.Instance.IsStandardWarmup && Round.IsRoundInProgress;
 
-    private sealed class Visitor
+    private sealed partial class Visitor
     {
         internal readonly Player Player;
         internal readonly ReferenceHub Hub;
@@ -50,7 +46,8 @@ internal sealed partial class SurfaceTour
         internal readonly float ReadyAt = Now + 3;
         internal int Lane;
         internal RoleTypeId? Assigning;
-        internal bool Pounced, LoadoutCleared;
+        internal readonly TourRoute Route = new();
+        internal readonly TourVoice Voice = new();
         internal Visitor(Player player)
         {
             Player = player;
@@ -136,12 +133,22 @@ internal sealed partial class SurfaceTour
         return true;
     }
 
-    internal bool Command(Player player, bool skip, out string response)
+    internal bool Command(Player player, string action, out string response)
     {
         response = "地表导览仅在标准热身期间开放。";
-        if (blocked || !Eligible(player) || !Active || (!skip && !HsmAdapter.Hints.IsReady)) return false;
+        if (blocked || !Eligible(player) || !Active || (action != "skip" && !HsmAdapter.Hints.IsReady)) return false;
         var current = waiting.FirstOrDefault(v => ReferenceEquals(v.Player, player));
-        if (skip)
+        if (action == "retry")
+        {
+            response = "您尚未开始练习。";
+            if (!group.TryGetValue(player.ReferenceHub, out var active)) return false;
+            response = "当前动作结束后即可重试。";
+            if (!CanRetry(active)) return false;
+            active.Retry = true;
+            response = "返回本段起点。";
+            return true;
+        }
+        if (action == "skip")
         {
             if (current == null && !group.TryGetValue(player.ReferenceHub, out current))
             {
@@ -185,13 +192,19 @@ internal sealed partial class SurfaceTour
     private void Spawning(PlayerSpawningEventArgs ev)
     {
         if (!group.TryGetValue(ev.Player.ReferenceHub, out var visitor) || visitor.Assigning != ev.Role.RoleTypeId) return;
-        if (visitor.Assigning == RoleTypeId.Scp953) ev.SetSpawnpoint(TourRoute.Lane(visitor.Lane));
-        else ev.SetSpawnpoint(route.GateA);
+        if (visitor.Assigning == RoleTypeId.Scp953) ev.SetSpawnpoint(visitor.Route.Start);
+        else ev.SetSpawnpoint(visitor.Route.GateA);
     }
 
     private void Hurting(PlayerHurtingEventArgs ev)
     {
-        if (Owns(ev.Player.ReferenceHub) || (ev.Attacker != null && Owns(ev.Attacker.ReferenceHub)))
+        var target = ev.Player.ReferenceHub;
+        var attacker = ev.Attacker?.ReferenceHub;
+        if (attacker != null && group.TryGetValue(attacker, out var visitor)
+            && ReferenceEquals(visitor.Target, target)
+            && ev.DamageHandler is PlayerRoles.PlayableScps.Scp953.Scp953DamageHandler damage
+            && AllowsHit(visitor, damage)) return;
+        if (Owns(target) || (attacker != null && Owns(attacker)) || group.Values.Any(v => ReferenceEquals(v.Target, target)))
             ev.IsAllowed = false;
     }
     private void PickingUp(PlayerPickingUpItemEventArgs ev) { if (Owns(ev.Player.ReferenceHub)) ev.IsAllowed = false; }
@@ -204,6 +217,12 @@ internal sealed partial class SurfaceTour
     {
         waiting.Remove(visitor);
         bool participating = group.Remove(visitor.Hub);
+        if (participating)
+        {
+            visitor.Voice.Close();
+            ClearTarget(visitor);
+            visitor.Route.Clear();
+        }
         Player player = visitor.Player;
         if (visitor.Hub == null || player.IsDestroyed) return;
         hints.Remove(player, Tag);
@@ -220,9 +239,6 @@ internal sealed partial class SurfaceTour
     private void Reset(bool restore)
     {
         foreach (var visitor in waiting.Concat(group.Values).ToArray()) Release(visitor, restore);
-        voice.Close();
-        route.Clear();
-        step = -1;
     }
 
     private IEnumerator<float> Pump()
@@ -244,23 +260,23 @@ internal sealed partial class SurfaceTour
     {
         if (!Active)
         {
-            if (step >= 0) Reset(false);
+            if (group.Count > 0) Reset(false);
             return;
         }
-        if (step >= 0 && group.Count == 0)
-        {
-            voice.Close();
-            route.Clear();
-            step = -1;
-        }
-        if (waiting.Count == 0 && step < 0) return;
+        if (group.Count == 0 && waiting.Count == 0) return;
+        bool refresh = Now >= nextUpdate;
+        if (refresh) nextUpdate = Now + 0.25f;
         foreach (var visitor in group.Values.ToArray())
         {
-            if (!visitor.Valid) Release(visitor, false);
-            else if (step >= 3) ObserveFox(visitor);
+            if (!visitor.Valid) { Release(visitor, false); continue; }
+            try { Observe(visitor, refresh); }
+            catch (Exception ex)
+            {
+                Logger.Error("[SurfaceTour] Practice failed: " + ex);
+                Release(visitor, true);
+            }
         }
-        if (Now < nextUpdate) return;
-        nextUpdate = Now + 0.5f;
+        if (!refresh) return;
         int place = 0;
         foreach (var visitor in waiting.ToArray())
         {
@@ -269,22 +285,18 @@ internal sealed partial class SurfaceTour
                 if (Now >= visitor.ReadyAt) Release(visitor, false);
                 continue;
             }
-            Show(visitor, "地表导览与 SCP-953 体验", $"第 {place++ / BatchSize + 1} 组候场  ·  轮到你时将自动集合");
-        }
-        if (step < 0 && waiting.Count > 0 && Now >= waiting[0].ReadyAt)
-        {
-            route.Prepare();
-            voice.Open();
-            foreach (var visitor in waiting.Where(v => v.Valid).Take(BatchSize).ToArray())
+            if (group.Count >= BatchSize || Now < visitor.ReadyAt)
             {
-                waiting.Remove(visitor);
-                visitor.Lane = group.Count;
-                group.Add(visitor.Hub, visitor);
-                replayAfter[visitor.UserId] = Now + 90;
+                Show(visitor, "地表导览与 SCP-953 体验", $"排队中  ·  第 {++place} 位");
+                continue;
             }
-            Advance();
+            waiting.Remove(visitor);
+            visitor.Lane = Enumerable.Range(0, BatchSize).First(i => group.Values.All(v => v.Lane != i));
+            group.Add(visitor.Hub, visitor);
+            visitor.Route.Prepare(visitor.Lane);
+            visitor.Voice.Open();
+            replayAfter[visitor.UserId] = Now + 90;
+            Begin(visitor);
         }
-        else if (step >= 0 && Now >= ends) Advance();
-        foreach (var visitor in group.Values) Guide(visitor);
     }
 }
