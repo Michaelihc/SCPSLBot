@@ -36,14 +36,6 @@ function Wait-TourStep([string]$Stage, [int]$Seconds=12) {
     throw "Expected $Stage, got $latest"
 }
 
-function Get-TourFrames([double]$Seconds) {
-    $fps = (Invoke-LabInput @{frames=10}).observedFps
-    [int][Math]::Clamp([Math]::Ceiling($fps*$Seconds),5,140)
-}
-function Send-HeldKey([int]$Key, [double]$Seconds) {
-    $ticks = Get-TourFrames $Seconds
-    Send-TourKey $Key $ticks ($ticks+4)
-}
 function Invoke-GuardTrial([string]$Name, [int]$Choice) {
     Send-TourKey 114 50 53
     if ($Name -eq 'first') { Wait-TourStep Hunt }
@@ -52,14 +44,17 @@ function Invoke-GuardTrial([string]$Name, [int]$Choice) {
     Wait-TourStep Pounce 5
     Start-Sleep -Milliseconds 650
     Save-TourState "$Name-curse"
-    $ticks = [Math]::Max(32,(Get-TourFrames 2.1))
-    Invoke-LabInput @{ frames=($ticks+5); audio=$true; keyFrames=@(
+    $fps = (Invoke-LabInput @{frames=8}).observedFps
+    $ticks = [int][Math]::Clamp(2.1*$fps,48,115)
+    $charge = Invoke-LabInput @{ frames=($ticks+5); audio=$true; keyFrames=@(
         @{key=324; start=0; end=($ticks+3)}, @{key=323; start=$ticks; end=($ticks+2)}
-    ) } | Out-Null
+    ) }
     Wait-TourStep Drag 3
-    Start-Sleep -Milliseconds 500
+    Start-Sleep -Milliseconds 300
     Save-BetaFrame "$evidence/$Name-grab.png" | Out-Null
-    Send-HeldKey 119 2.1
+    # Use the full charge sample without spending grapple time sampling again.
+    $walk = [int][Math]::Clamp(1.85*$charge.observedFps,8,110)
+    Send-TourKey 119 $walk ($walk+2)
     Wait-TourStep Steal 2
     Save-TourState "$Name-line"
     Send-TourKey $Choice 2 5
