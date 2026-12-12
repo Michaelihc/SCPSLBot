@@ -24,8 +24,12 @@ Mandarin tour. Install the matching 15.0 builds of HsmAdapter and HintServiceMeo
 for the on-screen directions and control prompts. The narration ships inside BotRoundControl.
 Use the default game bindings shown in the prompts or your rebound equivalents.
 
-- Follow the directions from Gate A to the CASSIE roller, then follow the road into
-  the Gate B warehouse. Walk up to each checkpoint to advance.
+- Walk from Gate A to the CASSIE roller, then take the road into the Gate B warehouse.
+  The north-up Surface map shows your position and heading in cyan. Follow the gold
+  arrow and matching world marker to the next turn. Each player has their own route
+  and advances by approaching the checkpoints.
+- Use `.tour explore` to keep the map and explore without advancing. Use `.tour guide`
+  to pick up the route from where you are. The seven-minute tour timer keeps running.
 - As a scientist, watch a second SCP-953 take the form of a colleague. Approach the
   disguised dummy, then back away when it reveals itself.
 - Swap roles and choose Scientist in the human disguise menu. Complete the simulated

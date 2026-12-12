@@ -21,6 +21,8 @@ internal sealed partial class SurfaceTour
         internal Lesson Step;
         internal float Since, Deadline, VoiceEnds;
         internal bool Retry, LastTrial, PracticeOnly;
+        internal bool Exploring;
+        internal readonly SurfaceNavigation Navigation = new();
         internal bool StatueWarning;
         internal bool Offered, Redirected;
         internal string Feedback = "";
@@ -41,8 +43,8 @@ internal sealed partial class SurfaceTour
     {
         v.Deadline = Now + 420;
         Assign(v, RoleTypeId.NtfPrivate);
-        TourRoute.Face(v.Player, v.Route.GateA, v.Route.GateA + Quaternion.Euler(0, 12, 0) * Vector3.forward);
-        Enter(v, Lesson.GateA);
+        v.Route.FaceEntrance(v.Player);
+        Enter(v, Lesson.GateA, v.Exploring || v.PracticeOnly ? "" : null);
     }
 
     private void Assign(Visitor v, RoleTypeId role)
@@ -74,6 +76,7 @@ internal sealed partial class SurfaceTour
         if (v.PracticeOnly && v.Step < Lesson.Watch)
         {
             v.Step = Lesson.GateB;
+            v.Exploring = false;
             v.Retry = false;
         }
         if (v.Retry)
@@ -81,26 +84,35 @@ internal sealed partial class SurfaceTour
             v.Retry = false;
             if (v.Step <= Lesson.GateB)
             {
+                v.Exploring = false;
                 bool first = v.Step == Lesson.GateA;
-                Vector3 point = first ? route.GateA : route.Cassie;
-                TourRoute.Face(player, point, first ? point + Quaternion.Euler(0, 12, 0) * Vector3.forward : route.GateB);
+                if (first) route.FaceEntrance(player);
+                else TourRoute.Face(player, route.Cassie, route.Path.Points[SurfacePath.Stairs]);
                 Enter(v, first ? Lesson.GateA : Lesson.Cassie);
             }
             else if (v.Step < Lesson.Mask) BeginObservation(v);
             else if (CanRetry(v)) ResetTrial(v, "已返回起点", "");
         }
+        if (v.Step <= Lesson.GateB && !v.PracticeOnly && v.Exploring)
+        {
+            Navigate(v, SurfacePath.Mode.Explore, refresh);
+            return;
+        }
+        bool atBroadcast = v.Step == Lesson.GateA && Vector3.Distance(player.Position, route.Cassie) < 3.5f;
+        bool atGateB = (v.Step is Lesson.Cassie or Lesson.GateB) && Vector3.Distance(player.Position, route.GateB) < 5;
         switch (v.Step)
         {
             case Lesson.GateA:
-                if (Vector3.Distance(player.Position, route.Cassie) < 3.5f && Now >= v.VoiceEnds)
+                if (atBroadcast && Now >= v.VoiceEnds)
                     Enter(v, Lesson.Cassie);
                 break;
             case Lesson.Cassie:
-                if (Vector3.Distance(player.Position, route.GateB) < 5 && Now >= v.VoiceEnds)
+                if (atGateB && Now >= v.VoiceEnds)
                     Enter(v, Lesson.GateB);
                 break;
             case Lesson.GateB:
-                if (!v.PracticeOnly && Now < v.VoiceEnds) break;
+                if (!v.PracticeOnly && (Now < v.VoiceEnds || !atGateB)) break;
+                v.Navigation.Close();
                 if (!TourRoute.Supported(route.Start)) throw new InvalidOperationException("Practice floor unavailable.");
                 Assign(v, RoleTypeId.Scientist);
                 BeginObservation(v);
@@ -132,7 +144,35 @@ internal sealed partial class SurfaceTour
                 Practice(v, fox);
                 break;
         }
-        if (refresh && Owns(v.Hub)) Guide(v);
+        if (!Owns(v.Hub)) return;
+        if (v.Step <= Lesson.GateB)
+        {
+            var mode = v.Step == Lesson.GateA
+                ? (atBroadcast ? SurfacePath.Mode.AtBroadcast : SurfacePath.Mode.Broadcast)
+                : (atGateB ? SurfacePath.Mode.Arrived : SurfacePath.Mode.Warehouse);
+            Navigate(v, mode, refresh);
+        }
+        else if (refresh) Guide(v);
+    }
+
+    private void Navigate(Visitor v, SurfacePath.Mode mode, bool refresh)
+    {
+        var path = v.Route.Path;
+        int next = path.Next(v.Player.Position, mode);
+        v.Navigation.Update(v.Player, path, mode, next);
+        if (!refresh) return;
+        string footer = mode == SurfacePath.Mode.Explore ? ".tour guide 恢复引导" : ".tour explore 自由探索";
+        footer += "  ·  .tour 953 直接练习  ·  .tour skip 退出";
+        if (v.Deadline - Now < 45) footer = $"剩余 {Mathf.CeilToInt(v.Deadline - Now)} 秒  ·  " + footer;
+        if (mode == SurfacePath.Mode.Explore)
+            Show(v, "地表  /  自由探索", "青色圆点是你，尖角指向面朝的方向", footer);
+        else if (mode == SurfacePath.Mode.AtBroadcast)
+            Show(v, "广播室  /  卷帘门", "核弹启动台在里面的桥上  ·  下一站  B 门", footer);
+        else if (mode == SurfacePath.Mode.Arrived)
+            Show(v, "B 门  /  斜行货梯", "已找到两座电梯的入口  ·  下一站  SCP-953", footer);
+        else
+            Show(v, mode == SurfacePath.Mode.Broadcast ? "A 门  /  前往广播室" : "地表  /  前往 B 门",
+                SurfacePath.Instruction(next, mode) + "  ·  " + TourRoute.Directions(v.Player, path.Points[next]), footer);
     }
 
     private void JoinBeta(Visitor v, Player player)
@@ -166,9 +206,6 @@ internal sealed partial class SurfaceTour
         string charge = "按住右键蓄力，准星对准警卫，按左键扑袭";
         var (heading, prompt) = v.Step switch
         {
-            Lesson.GateA => ("A 门  /  客梯", "从木箱左侧上台阶，靠近卷帘门  ·  " + TourRoute.Directions(p, v.Route.Cassie)),
-            Lesson.Cassie => ("广播室  /  核弹启动台在桥上", v.Route.WarehouseDirections(p)),
-            Lesson.GateB => ("B 门  /  斜行货梯", "已找到两座电梯的入口  ·  下一站  SCP-953"),
             Lesson.Watch => ("科学家视角  /  多形态", "看着青线上的 SCP-953，留意它的外形"),
             Lesson.Approach => ("科学家视角  /  伪装", "看着白大褂，走到护栏前"),
             Lesson.Retreat => ("科学家视角  /  显形", "退后！与 SCP-953 拉开至少 5 米的距离"),
@@ -192,7 +229,7 @@ internal sealed partial class SurfaceTour
             _ => throw new InvalidOperationException("Unknown tour lesson.")
         };
         if (Now < v.FeedbackUntil) heading = v.Feedback;
-        string footer = $"15.0  ·  {(v.Step <= Lesson.GateB ? "地表" : v.LastTrial ? "实战" : v.Step <= Lesson.Conceal ? "潜伏" : "追猎")}  ·  .tour retry 重试  ·  .tour skip 跳过";
+        string footer = $"15.0  ·  {(v.LastTrial ? "实战" : v.Step <= Lesson.Conceal ? "潜伏" : "追猎")}  ·  .tour retry 重试  ·  .tour skip 跳过";
         if (v.Step is Lesson.Mask or Lesson.Mimic or Lesson.Bewitch)
             footer = "练习中自动补充妖力  ·  对局中伪装后靠近人类可加快恢复\n" + footer;
         if (v.Deadline - Now < 45) footer = $"剩余 {Mathf.CeilToInt(v.Deadline - Now)} 秒  ·  " + footer;
@@ -204,6 +241,7 @@ internal sealed partial class SurfaceTour
     private void Show(Visitor visitor, string title, string prompt, string footer = ".tour skip 跳过")
     {
         string text = $"<color=#87F3E0><b>{title}</b></color>\n{prompt}\n<size=18><color=#D8E1EC>{footer}</color></size>";
-        hints.Show(visitor.Player, new HintRequest(Tag, text, 1.5f, 0, 315, 26));
+        int y = visitor.Step <= Lesson.GateB ? 140 : 315;
+        hints.Show(visitor.Player, new HintRequest(Tag, text, 1.5f, 0, y, 26));
     }
 }

@@ -18,9 +18,10 @@ internal sealed class TourRoute
     private Action<Player>? onTransfer;
     public bool HasTransfer => transfer is { IsDestroyed: false };
     private readonly NativeDoorTeleportService doors = new();
-    public Vector3 GateA { get; private set; }
+    public Vector3 Entrance { get; private set; }
     public Vector3 Cassie { get; private set; }
     public Vector3 GateB { get; private set; }
+    public SurfacePath Path { get; private set; } = null!;
 
     // Bewitch ignores walls. Spacing keeps even the closest two lanes out of range.
     private Vector3 court;
@@ -34,9 +35,21 @@ internal sealed class TourRoute
     public void Prepare(int lane)
     {
         court = new Vector3(90 + 40 * lane, 480, 0);
-        GateA = Resolve("SZ_GATE_A");
+        var gateA = Resolve("SZ_GATE_A");
         Cassie = Resolve("SZ_CASSIE_ROLLER");
         GateB = Resolve("SZ_GATE_B");
+        Path = new SurfacePath(Cassie, gateA, GateB);
+
+        // Surveyed standing positions on the approach. Keep the native door
+        // position as a fallback if the road is obstructed on this server.
+        Entrance = lane switch
+        {
+            1 => new Vector3(-17.339f, 302.153f, -2.705f),
+            2 => new Vector3(-15.305f, 301.985f, -2.705f),
+            3 => new Vector3(-13.594f, 301.985f, -3.83f),
+            _ => gateA
+        };
+        if (!Supported(Entrance)) Entrance = gateA;
 
         var waypoint = WaypointToy.Get(ToyFactory.Create<AdminToys.WaypointToy>(court, Quaternion.identity, Vector3.one));
         toys.Add(waypoint);
@@ -150,6 +163,15 @@ internal sealed class TourRoute
         && !Physics.CheckCapsule(point - Vector3.up * 0.55f, point + Vector3.up * 0.55f,
             0.31f, FpcStateProcessor.Mask, QueryTriggerInteraction.Ignore);
 
+    public void FaceEntrance(Player player)
+    {
+        var stairs = Path.Points[SurfacePath.Stairs];
+        var target = Vector3.Distance(Entrance, stairs) < 2.6f
+            ? Entrance + Quaternion.Euler(0, 12, 0) * Vector3.forward
+            : stairs;
+        Face(player, Entrance, target);
+    }
+
     public static void Face(Player player, Vector3 point, Vector3 target)
     {
         if (!player.ReferenceHub.TryOverridePosition(point))
@@ -158,23 +180,11 @@ internal sealed class TourRoute
         player.LookRotation = new Vector2(0, Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg);
     }
 
-    // Surveyed bends of the 15.0 access road. These are bearings only.
-    public string WarehouseDirections(Player player)
-    {
-        var pos = player.Position;
-        if (pos.x < -8 && pos.z > -7) return "下台阶，沿公路走  ·  " + Directions(player, new(-10, 302, -9));
-        if (pos.x < 8) return "沿公路绕过货箱  ·  " + Directions(player, new(10, 302, -10));
-        if (pos.x < 19 && pos.z > -17) return "沿弯道往围栏方向走  ·  " + Directions(player, new(13, 301, -20));
-        if (pos.x < 27 && pos.z < -14) return "绕到蓝色货箱右侧  ·  " + Directions(player, new(29, 301, -21));
-        return "穿过仓库，靠近 B 门  ·  " + Directions(player, GateB);
-    }
-
     public static string Directions(Player player, Vector3 target)
     {
         Vector3 delta = Vector3.ProjectOnPlane(target - player.Position, Vector3.up);
         if (delta.magnitude < 2) return "就在附近";
         float angle = Vector3.SignedAngle(Vector3.ProjectOnPlane(player.Camera.forward, Vector3.up), delta, Vector3.up);
-        string turn = Mathf.Abs(angle) > 140 ? "后方" : angle > 15 ? "右侧" : angle < -15 ? "左侧" : "前方";
-        return $"{turn}  {Mathf.CeilToInt(delta.magnitude)} 米";
+        return Mathf.Abs(angle) > 140 ? "在你身后" : angle > 15 ? "向右转" : angle < -15 ? "向左转" : "向前走";
     }
 }

@@ -148,6 +148,19 @@ internal sealed partial class SurfaceTour
         response = "地表导览仅在标准热身期间开放。";
         if (blocked || !Eligible(player) || !Active || (action != "skip" && !HsmAdapter.Hints.IsReady)) return false;
         var current = waiting.FirstOrDefault(v => ReferenceEquals(v.Player, player));
+        if (action is "explore" or "guide")
+        {
+            response = "请在地表导览期间切换引导。";
+            if (current != null || group.TryGetValue(player.ReferenceHub, out current))
+            {
+                if (current.PracticeOnly || current.Step > Lesson.GateB) return false;
+                current.Exploring = action == "explore";
+                current.Retry = false;
+                response = current.Exploring ? "自由探索中。输入 .tour guide 恢复引导。" : "已恢复引导。";
+                return true;
+            }
+            if (action == "guide") return false;
+        }
         if (action == "953")
         {
             response = "已在进行 SCP-953 练习。";
@@ -194,7 +207,7 @@ internal sealed partial class SurfaceTour
             response = $"请在 {Mathf.CeilToInt(after - Now)} 秒后再报名。";
             return false;
         }
-        return Enqueue(new Visitor(player) { PracticeOnly = action == "953" });
+        return Enqueue(new Visitor(player) { PracticeOnly = action == "953", Exploring = action == "explore" });
     }
 
     private void Remember(Visitor visitor)
@@ -220,7 +233,7 @@ internal sealed partial class SurfaceTour
     {
         if (!group.TryGetValue(ev.Player.ReferenceHub, out var visitor) || visitor.Assigning != ev.Role.RoleTypeId) return;
         if (visitor.Assigning is RoleTypeId.Scientist or RoleTypeId.Scp953) ev.SetSpawnpoint(visitor.Route.Start);
-        else ev.SetSpawnpoint(visitor.Route.GateA);
+        else ev.SetSpawnpoint(visitor.Route.Entrance);
     }
 
     private void Hurting(PlayerHurtingEventArgs ev)
@@ -280,6 +293,7 @@ internal sealed partial class SurfaceTour
         bool participating = group.Remove(visitor.Hub);
         if (participating)
         {
+            visitor.Navigation.Close();
             visitor.Voice.Close();
             ClearKit(visitor);
             ClearTarget(visitor);
