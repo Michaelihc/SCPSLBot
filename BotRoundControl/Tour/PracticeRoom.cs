@@ -11,7 +11,11 @@ internal sealed class PracticeRoom : TourScenery
     internal bool Guard { get; }
     internal float Line => Origin.z - 6;
     internal Vector3 Start(int station) => Origin + new Vector3(Columns[station], 1, -9);
-    internal Vector3 Target(int station) => Origin + new Vector3(Columns[station], 1, Guard ? 5 : -1);
+    internal Vector3 Target(int station) => Origin + new Vector3(Columns[station], 1, Guard ? 5 : station % 3 * 2 - 1);
+
+    // Keep the scientists on the open side of the stripe, clear of the return panels.
+    internal Vector3 RunnerPoint(float x, float z) => Origin + new Vector3(
+        Mathf.Clamp(x - Origin.x, -7, 7), 1, Mathf.Clamp(z - Origin.z, -4.5f, 10));
     internal bool Inside(Vector3 point)
     {
         Vector3 p = point - Origin;

@@ -7,6 +7,7 @@ using InventorySystem.Items;
 using LabApi.Events.Arguments.PlayerEvents;
 using LabApi.Features.Wrappers;
 using PlayerRoles;
+using PlayerRoles.FirstPersonControl;
 using PlayerRoles.PlayableScps.Scp953;
 using PlayerStatsSystem;
 using SCPSLBot.Infrastructure;
@@ -151,6 +152,26 @@ internal sealed partial class SurfaceTour
         FaceStart(v);
     }
 
+    private static string FoxPrompt(Visitor v, Pool pool)
+    {
+        if (v.Player.RoleBase is not Scp953Role fox) return "";
+        if (Grapple.TryGetDraggedInstance(v.Hub, out var hold) && hold.VictimsFate == Grapple.Fate.DraggedAlive)
+            return "移动拖走假人  ·  左键击杀  ·  右键夺取身份";
+        if (fox.FullyDisguised && fox.SubroutineModule.TryGetSubroutine<Scp953BewitchAbility>(out var spell))
+        {
+            float range = spell.AbilityRange * spell.AbilityRange;
+            int nearby = pool.Actors.Count(a => a.SpawnAt == 0 && a.Hub != null && a.Hub.IsAlive()
+                && fox.SqrDistanceTo(a.Hub) < range);
+            string key = spell.Cooldown.IsReady ? "按住 F 魅惑" : $"魅惑冷却 {Mathf.CeilToInt(spell.Cooldown.Remaining)} 秒";
+            return $"魅惑范围内 {nearby} 人  ·  {key}  ·  R 显形";
+        }
+        // Hexed belongs to the victim. Another visitor may have applied it.
+        int hexed = pool.Actors.Count(a => a.SpawnAt == 0 && a.Hub != null && a.Hub.IsAlive() && HexedTarget(a.Hub));
+        return Hunting(fox)
+            ? $"场内已诅咒 {hexed} 人  ·  按住右键蓄力，左键扑袭  ·  C 退出"
+            : $"场内已诅咒 {hexed} 人  ·  Z 伪装  ·  R 切换形态  ·  C 狐狩  ·  左键爪击";
+    }
+
     private void ObservePool(Visitor v, bool refresh)
     {
         var pool = v.Pool!;
@@ -189,7 +210,7 @@ internal sealed partial class SurfaceTour
         string title = guard ? "警卫  /  对手是 953 假人" : "扮演 953  /  科学家是假人";
         string info = guard
             ? InFight(v) ? "红线后可休整  ·  倒下后回到起点" : "跨过红线开始对抗  ·  线后双方无法造成伤害"
-            : "Z 伪装  ·  R 切换形态  ·  C 狐狩  ·  左键爪击";
+            : FoxPrompt(v, pool);
         if (Now < v.FeedbackUntil) info = v.Feedback;
         string footer = "假人自动重生  ·  .tour 953 返回展厅  ·  .tour done 完成  ·  .tour retry 重置";
         if (v.Deadline - Now < 45) footer = $"剩余 {Mathf.CeilToInt(v.Deadline - Now)} 秒  ·  " + footer;

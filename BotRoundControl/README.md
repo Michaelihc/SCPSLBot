@@ -34,8 +34,11 @@ Use the default game bindings shown in the prompts or your rebound equivalents.
 - A demonstration dummy disguises itself as a scientist and reveals itself on stage.
   Watch for as long as you like, then aim at a pedestal and hold E.
 - **Gold** lets up to five players practise as SCP-953 together. The five scientists
-  are shared training dummies. They react to hits and return three seconds after defeat.
-  You can keep experimenting without a kill quota.
+  are shared training dummies. They roam together, scatter from nearby SCPs and
+  return three seconds after defeat. Human disguises let you approach. The HUD
+  shows how many are within your Bewitch range while disguised, then how many
+  are Hexed in the room. A second player in Fox Hunt can grapple a scientist
+  you Hexed. You can keep experimenting without a kill quota.
 - **Red** puts you on a guard team against an SCP-953 dummy that approaches in disguise,
   uses Bewitch and attacks. Cross the red line to engage. Neither side can deal damage
   across it. A knockout returns you to the start. The dummy has reduced health and

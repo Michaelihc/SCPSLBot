@@ -26,6 +26,9 @@ internal sealed partial class SurfaceTour
         internal readonly ReferenceHub Hub;
         internal float SpawnAt = Now + 0.5f;
         internal float ReactUntil, StrikeAt, LastMove;
+        internal Vector3 Goal;
+        internal float TurnAt;
+        internal bool Fleeing, Sprint;
         internal Actor(Pool pool, int index)
         {
             Pool = pool;
@@ -121,7 +124,8 @@ internal sealed partial class SurfaceTour
         if (!TourRoute.Supported(point)) throw new InvalidOperationException("Training floor unavailable.");
         RetireBody(hub);
         SpawnActor(hub, room.Guard ? RoleTypeId.Scp953 : RoleTypeId.Scientist, point, room.Start(actor.Index));
-        actor.SpawnAt = actor.ReactUntil = actor.StrikeAt = 0;
+        actor.SpawnAt = actor.ReactUntil = actor.StrikeAt = actor.TurnAt = 0;
+        actor.Goal = point;
         actor.LastMove = Now;
         if (hub.roleManager.CurrentRole is Scp953Role fox)
         {
@@ -146,7 +150,7 @@ internal sealed partial class SurfaceTour
         float distance = float.MaxValue;
         foreach (var member in pool.Members)
         {
-            if (room.Guard ? !InFight(member) : member.Step != Lesson.Sandbox || !member.Valid) continue;
+            if (room.Guard ? !InFight(member) : !ScaresScientists(member)) continue;
             float d = Vector3.Distance(position, member.Player.Position);
             if (d >= distance) continue;
             nearest = member;
@@ -175,23 +179,53 @@ internal sealed partial class SurfaceTour
             if (fox.FullyRevealed && fox.SubroutineModule.TryGetSubroutine<Scp953SlashAbility>(out var slash))
                 Swing(actor, slash, distance);
         }
-        else if (nearest != null)
+        else
         {
-            look = nearest.Player.Position;
-            if (Now < actor.ReactUntil && distance < 6 && Vector3.Distance(position, destination) < 1.4f)
-            {
-                destination = position + (position - look).normalized * 3;
-                look = destination;
-            }
-            else if (Now < actor.ReactUntil) destination = position;
+            RunScientist(actor, position, nearest, distance);
+            destination = look = actor.Goal;
+            speed = actor.Sprint ? 4.4f : 2.5f;
         }
 
         Vector3 heading = look - position;
         if (heading.sqrMagnitude > 0.01f)
             Player.Get(hub).LookRotation = new Vector2(0, Mathf.Atan2(heading.x, heading.z) * Mathf.Rad2Deg);
         var next = Vector3.MoveTowards(position, room.OnFloor(destination), dt * speed);
-        fpc.CurrentMovementState = PlayerMovementState.Walking;
+        fpc.CurrentMovementState = actor.Sprint ? PlayerMovementState.Sprinting : PlayerMovementState.Walking;
         fpc.Motor.ReceivedPosition = new RelativePosition(next);
+    }
+
+    private static bool ScaresScientists(Visitor member) =>
+        member.Step == Lesson.Sandbox && member.Valid && member.Player.RoleBase is Scp953Role fox
+        && !(fox.FullyDisguised && fox.TargetDisguiseSafe is Scp953RoleDisguise { FpcRole: HumanRole });
+
+    // Pick a leg of the run, not a new direction every tick. A human disguise lets
+    // players approach a moving group without scattering it before Bewitch.
+    private static void RunScientist(Actor actor, Vector3 position, Visitor? threat, float distance)
+    {
+        bool alarm = distance < 6 || HexedTarget(actor.Hub) || Now < actor.ReactUntil;
+        if (Now < actor.TurnAt && (!alarm || actor.Fleeing)) return;
+        actor.Fleeing = alarm;
+        actor.Sprint = alarm || UnityEngine.Random.value < 0.35f;
+        Vector3 away = threat == null ? Vector3.zero : (position - threat.Player.Position).normalized;
+        float phase = UnityEngine.Random.Range(0, 2 * Mathf.PI);
+        float best = float.NegativeInfinity;
+        var room = actor.Pool.Room;
+        for (int i = 0; i < 8; i++)
+        {
+            float angle = phase + i * Mathf.PI / 4;
+            var point = room.RunnerPoint(position.x + 7 * Mathf.Cos(angle), position.z + 7 * Mathf.Sin(angle));
+            var leg = point - position;
+            // Take a side exit when cornered and spread runners across different
+            // destinations. Between chases their paths cross near the middle.
+            float score = leg.magnitude + (alarm ? Vector3.Dot(leg, away) : -0.65f * Vector3.Distance(point, room.Target(0)))
+                + UnityEngine.Random.Range(0f, 2f);
+            foreach (var other in actor.Pool.Actors)
+                if (other != actor && other.SpawnAt == 0 && (other.Goal - point).sqrMagnitude < 4) score -= 5;
+            if (score <= best) continue;
+            actor.Goal = point;
+            best = score;
+        }
+        actor.TurnAt = Now + (actor.Sprint ? UnityEngine.Random.Range(1.1f, 1.8f) : UnityEngine.Random.Range(2f, 3.1f));
     }
 
     // Wind up and resolve separately so a guard can dodge the real native hit.
