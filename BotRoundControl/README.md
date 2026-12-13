@@ -37,7 +37,9 @@ Use the default game bindings shown in the prompts or your rebound equivalents.
   are shared training dummies. They roam together, scatter from nearby SCPs and
   return three seconds after defeat. Human disguises let you approach. The HUD
   shows how many are within your Bewitch range while disguised, then how many
-  are Hexed in the room. This is free play with no kill quota.
+  are Hexed in the room. In a human disguise, you can also pick up medical supplies,
+  a flashlight, a scientist keycard and a COM-15. Mimicking item use spends no
+  supplies or ammunition and deals no damage. Revealing clears your props.
 - **Red** puts up to six guards in a room together. Cross the red line to face one SCP-953
   training dummy. It approaches in disguise, uses Bewitch and charges at a Hexed
   guard. Sidestep to dodge or let it catch you to experience the drag. After it
@@ -45,8 +47,12 @@ Use the default game bindings shown in the prompts or your rebound equivalents.
   charge leads to claw attacks. A knockout returns you behind the line with a
   fresh kit while the others keep playing. Cross again to rejoin or stay behind
   the line to watch. After some practice, the HUD reminds you how to finish.
-  The dummy's health scales with the group. It respawns after defeat.
-- In either group, hold E on a teal return panel or type `.tour 953` to change sides.
+  The dummy's health scales with the group. It respawns after defeat. Guards can
+  take working medkits, adrenaline, painkillers and flashlights behind the line.
+- In either group, face the shelf behind spawn and hold E on an item to equip it.
+  Everyone can use the same display at once. Selecting an item you already have
+  equips it again. Guards can replace spent supplies. All items are optional.
+- There is no kill quota. Hold E on a teal return panel or type `.tour 953` to change sides.
   Use `.tour retry` to reset just yourself or `.tour done` to finish.
 - **Optional voice check.** In the gallery, enter `.tour pair` to wait up to 30 seconds
   for another volunteer. Repeat the command or choose a pedestal to cancel. Each
