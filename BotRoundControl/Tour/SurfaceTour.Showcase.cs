@@ -87,6 +87,7 @@ internal sealed partial class SurfaceTour
         }
         if (v.Selection is not { } choice) return;
         v.Selection = null;
+        v.PairUntil = 0;
         if (v.Player.Role != RoleTypeId.Scientist || Vector3.Distance(v.Player.Position, choice.point) > 3) return;
         if (!v.Place.Reserve(group.Values.Select(other => other.Place), choice.activity))
         {

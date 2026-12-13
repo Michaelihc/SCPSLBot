@@ -32,16 +32,23 @@ internal sealed partial class SurfaceTour
         var actor = pool.Actors.Count == 0 ? null : pool.Actors[0];
         if (actor != null && actor.Prey == v)
         {
-            if (actor.Attack == Attack.Inspect) return "眼前的警卫是 953  ·  它夺走了你的外貌和名字";
+            if (actor.Attack == Attack.Inspect && CopiedGuard(actor)) return "看向红线前的警卫  ·  953 夺走了你的外貌和名字";
             if (actor.Attack is Attack.Drag or Attack.Copy) return "你被擒住了  ·  注意看它接下来会变成谁";
             if (InFight(v) && actor.Attack is Attack.Charge or Attack.Rush)
                 return "你已被诅咒  ·  953 正在蓄力，向侧面躲开";
         }
         if (!InFight(v)) return "跨过红线开始对抗  ·  退回线后可休整";
-        if (actor?.Attack == Attack.Inspect) return "那名警卫是 953  ·  它刚夺走了队友的身份";
+        if (actor?.Attack == Attack.Inspect && CopiedGuard(actor)) return "那名警卫是 953  ·  它刚夺走了队友的身份";
         if (HexedTarget(v.Hub)) return "你已被诅咒  ·  视听受扰，扑袭能擒住你";
-        return "留意靠近你的科学家  ·  倒下后回到起点";
+        return "留意向你靠近的人  ·  倒下后回到起点";
     }
+
+    private static bool CopiedGuard(Actor actor) =>
+        actor.Hub != null && actor.Hub.roleManager.CurrentRole is Scp953Role fox && WearingGuardIdentity(fox);
+
+    private static bool WearingGuardIdentity(Scp953Role fox) => fox.FullyDisguised &&
+        fox.SubroutineModule.TryGetSubroutine<Scp953DisguiseController>(out var mask) && mask.HasStolenNickname &&
+        mask.CurrentDisguise is Scp953RoleDisguise { TargetRole: RoleTypeId.FacilityGuard };
 
     private static void ReleaseGuard(Actor actor)
     {
@@ -85,14 +92,16 @@ internal sealed partial class SurfaceTour
         var room = actor.Pool.Room;
         var home = room.Target(0);
         var modules = fox.SubroutineModule;
-        modules.TryGetSubroutine<Scp953PounceAbility>(out var leap);
-        modules.TryGetSubroutine<Scp953FoxHuntAbility>(out var hunt);
-        modules.TryGetSubroutine<Scp953GrappleHandler>(out var grab);
+        if (!modules.TryGetSubroutine<Scp953PounceAbility>(out var leap)
+            || !modules.TryGetSubroutine<Scp953FoxHuntAbility>(out var hunt)
+            || !modules.TryGetSubroutine<Scp953GrappleHandler>(out var grab))
+            throw new System.InvalidOperationException("Missing SCP-953 hunt abilities.");
         actor.Sprint = false;
 
         if (actor.Attack == Attack.Inspect)
         {
-            if (Now < actor.Until) return (pos, room.Start(actor.Prey!.Place.Station), 0);
+            var observer = room.Start(actor.Prey!.Place.Station);
+            if (Now < actor.Until) return (room.OnFloor(observer + Vector3.forward * 3.8f), observer, 3.8f);
             actor.Prey = null;
             actor.Attack = Attack.Approach;
         }
@@ -102,12 +111,12 @@ internal sealed partial class SurfaceTour
             var guard = actor.Prey!;
             if (actor.Carry == null || !actor.Carry.IsDragged || !guard.Valid || Now >= actor.Until + 4)
             {
-                bool copied = actor.Carry != null && actor.Carry.VictimsFate == Grapple.Fate.Disguised;
+                bool copied = actor.Carry != null && actor.Carry.VictimsFate == Grapple.Fate.Disguised && guard.Valid;
                 ReleaseGuard(actor);
                 if (copied)
                 {
                     actor.Attack = Attack.Inspect;
-                    actor.Until = Now + 6;
+                    actor.Until = Now + 8;
                 }
                 else StopEncounter(actor);
                 return (pos, room.Start(guard.Place.Station), 0);
@@ -148,14 +157,14 @@ internal sealed partial class SurfaceTour
                 {
                     // Native grapple drops the entire inventory. Reclaim the temporary
                     // practice kit first, then restore it when the guard returns.
+                    guard.HeldBy = actor;
                     guard.Player.ClearInventory();
                     leap.DummyEmulator.RemoveEntry(ActionName.Zoom);
                     grab.ServerInitializeGrapple(guard.Hub);
-                    guard.HeldBy = actor;
                     Grapple.TryGetDraggedInstance(actor.Hub, out actor.Carry);
                     actor.Attack = Attack.Drag;
                     actor.Until = Now + 1.8f;
-                    actor.Goal = home;
+                    actor.Goal = Vector3.Distance(home, pos) > 3 ? home : room.OnFloor(pos + Vector3.back * 5);
                 }
                 actor.Sprint = true;
                 return (actor.Goal, actor.Goal, 6);
@@ -165,7 +174,7 @@ internal sealed partial class SurfaceTour
         if (nearest == null)
         {
             actor.StrikeAt = 0;
-            if (actor.Attack == Attack.Claws && fox.FullyRevealed
+            if ((fox.FullyRevealed || WearingGuardIdentity(fox))
                 && modules.TryGetSubroutine<Scp953PolymorphicAbility>(out var forms)
                 && Scp953DisguiseRegistry.TryGetDisguise(RoleTypeId.Scientist, out var scientist))
             {

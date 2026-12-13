@@ -13,7 +13,7 @@ internal sealed partial class SurfaceTour
 {
     private enum Lesson
     {
-        Surface, Arriving, Gallery, Preparing, Sandbox, Defend, Mask, Mimic, Bewitch, Slash, Conceal, Reveal, Hunt, Pounce, Drag, Steal, Final, Finish
+        Surface, Arriving, Gallery, Preparing, Sandbox, Defend, Pair, Mask, Mimic, Bewitch, Slash, Conceal, Reveal, Hunt, Pounce, Drag, Steal, Final, Finish
     }
 
     private sealed partial class Visitor
@@ -38,6 +38,7 @@ internal sealed partial class SurfaceTour
         float delay = step switch { Lesson.Surface => 2.5f, Lesson.Gallery => 1.2f, Lesson.Mask => 1f, _ => 0.05f };
         string name = clip ?? step.ToString().ToLowerInvariant();
         if (name.Length > 0) v.VoiceEnds = Now + v.Voice.Play(name, v.Player, delay);
+        else if (step == Lesson.Pair) v.Voice.Stop();
     }
 
     private void Begin(Visitor v)
@@ -67,7 +68,7 @@ internal sealed partial class SurfaceTour
         finally { v.Assigning = null; }
     }
 
-    private static bool CanRetry(Visitor v) => v.Step is not (Lesson.Arriving or Lesson.Preparing or Lesson.Drag or Lesson.Steal or Lesson.Finish)
+    private static bool CanRetry(Visitor v) => v.Step is not (Lesson.Arriving or Lesson.Preparing or Lesson.Pair or Lesson.Drag or Lesson.Steal or Lesson.Finish)
         && v.HeldBy == null && Now - v.Since > 2 && !Scp953GrapplePhysicsSimulator.TryGetDraggedInstance(v.Hub, out _);
 
     private void Observe(Visitor v, bool refresh)
@@ -99,6 +100,9 @@ internal sealed partial class SurfaceTour
             case Lesson.Gallery:
                 ObserveGallery(v);
                 break;
+            case Lesson.Pair:
+                ObservePair(v, refresh);
+                return;
             case Lesson.Preparing:
                 StartPractice(v);
                 return;
@@ -187,7 +191,9 @@ internal sealed partial class SurfaceTour
         };
         if (Now < v.FeedbackUntil) heading = v.Feedback;
         string footer = $"15.0  ·  {(v.LastTrial ? "实战" : v.Step <= Lesson.Conceal ? "潜伏" : "追猎")}  ·  .tour retry 重试  ·  .tour skip 跳过";
-        if (v.Step == Lesson.Gallery) footer = "走近台座，低头对准后按住 E  ·  .tour skip 退出";
+        if (v.Step == Lesson.Gallery) footer = v.PairUntil > Now
+            ? $"等待真人搭档 {Mathf.CeilToInt(v.PairUntil - Now)} 秒  ·  .tour pair 取消  ·  也可直接选择台座"
+            : "低头对准台座，按住 E  ·  .tour pair 双人试音与身份互换  ·  .tour skip 退出";
         else footer = "目标均为训练假人  ·  " + footer;
         if (v.Step is Lesson.Mask or Lesson.Mimic or Lesson.Bewitch)
             footer = "练习中自动补充妖力  ·  对局中伪装后靠近人类可加快恢复\n" + footer;
@@ -200,7 +206,7 @@ internal sealed partial class SurfaceTour
     private void Show(Visitor visitor, string title, string prompt, string footer = ".tour skip 跳过")
     {
         string text = $"<color=#87F3E0><b>{title}</b></color>\n{prompt}\n<size=18><color=#D8E1EC>{footer}</color></size>";
-        int y = visitor.Step <= Lesson.Gallery || InPool(visitor) ? 140 : 315;
+        int y = visitor.Step <= Lesson.Gallery || InPool(visitor) || visitor.Step == Lesson.Pair ? 140 : 315;
         hints.Show(visitor.Player, new HintRequest(Tag, text, 1.5f, 0, y, 26));
     }
 }

@@ -157,6 +157,15 @@ internal sealed partial class SurfaceTour
         response = "地表导览仅在标准热身期间开放。";
         if (blocked || !Eligible(player) || !Active || (action != "skip" && !HsmAdapter.Hints.IsReady)) return false;
         var current = waiting.FirstOrDefault(v => ReferenceEquals(v.Player, player));
+        if (action == "pair")
+        {
+            response = "请先用 .tour 953 进入展厅。";
+            if (!group.TryGetValue(player.ReferenceHub, out var active) || active.Step != Lesson.Gallery
+                || active.Selection.HasValue || !active.Valid) return false;
+            active.PairUntil = active.PairUntil > Now ? 0 : Now + 30;
+            response = active.PairUntil == 0 ? "已取消配对。" : "等待另一位玩家。再次输入 .tour pair 或选择任意台座即可取消。";
+            return true;
+        }
         if (action == "done")
         {
             response = "请先进入金色或红色训练场。";
@@ -170,6 +179,12 @@ internal sealed partial class SurfaceTour
             response = "已在进行 SCP-953 练习。";
             if (group.TryGetValue(player.ReferenceHub, out var active))
             {
+                if (active.Step == Lesson.Pair)
+                {
+                    ClosePair(active);
+                    response = "双人体验结束，即将返回展厅。";
+                    return true;
+                }
                 if (InPool(active))
                 {
                     active.ReturnRequested = true;
@@ -315,6 +330,7 @@ internal sealed partial class SurfaceTour
             EndExploration(visitor);
             visitor.Voice.Close();
             ClearKit(visitor);
+            ClosePair(visitor);
             LeavePool(visitor);
             ClearTarget(visitor);
             visitor.Route.Clear();
@@ -375,6 +391,7 @@ internal sealed partial class SurfaceTour
                 Release(visitor, true);
             }
         }
+        if (refresh) MatchPair();
         ClearUnusedScenery();
         if (refresh) Admit();
         AddDummies();

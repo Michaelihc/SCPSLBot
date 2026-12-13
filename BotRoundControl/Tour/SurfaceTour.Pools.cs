@@ -115,7 +115,8 @@ internal sealed partial class SurfaceTour
     private void GuardEffect(PlayerEffectUpdatingEventArgs ev)
     {
         if (ev.Intensity > 0 && ev.Effect is Hexed or Flashed or Concussed
-            && group.TryGetValue(ev.Player.ReferenceHub, out var v) && v.Step == Lesson.Defend && !InFight(v))
+            && group.TryGetValue(ev.Player.ReferenceHub, out var v)
+            && (v.Step == Lesson.Pair || (v.Step == Lesson.Defend && !InFight(v))))
             ev.IsAllowed = false;
     }
 
@@ -190,8 +191,11 @@ internal sealed partial class SurfaceTour
         if (v.HeldBy == null && (v.Down || !pool.Room.Inside(p.Position)))
         {
             ResetParticipant(v);
-            v.Feedback = "已回到起点";
-            v.FeedbackUntil = Now + 2;
+            if (!guard || pool.Actors.Count == 0 || pool.Actors[0].Attack != Attack.Inspect || pool.Actors[0].Prey != v)
+            {
+                v.Feedback = "已回到起点";
+                v.FeedbackUntil = Now + 2;
+            }
         }
         if (v.ReturnRequested || v.FinishRequested)
         {

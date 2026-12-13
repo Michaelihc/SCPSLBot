@@ -71,8 +71,10 @@ internal sealed class TourVoice
 
     public void Close()
     {
-        Timing.KillCoroutines(playback);
+        Stop();
         speaker?.Destroy();
         speaker = null;
     }
+
+    public void Stop() => Timing.KillCoroutines(playback);
 }
