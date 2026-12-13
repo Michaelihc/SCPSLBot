@@ -71,7 +71,8 @@ public sealed class BotRoundControlPlugin : Plugin<BotPluginConfig>
                 Tour = new SurfaceTour(this, new HsmHintDisplayProvider(Config.HintDisplay, "BotRoundControl.Tour"));
                 Tour.Enable();
             }
-            BotServerPolicy.CanFight = (left, right) => WarmupManager.Instance.CanHubsFightInWarmup(left, right);
+            BotServerPolicy.CanFight = (left, right) => WarmupManager.Instance.CanHubsFightInWarmup(left, right)
+                && controls?.AtSupplyStation(left) != true && controls?.AtSupplyStation(right) != true;
             BotServerPolicy.PopulationStatus = SCPSLBot.AI.Commands.BotServerStatusCommand.BuildDiagnostics;
             controls = new WarmupControlsRuntime();
             controls.Init(Config, Presentation);

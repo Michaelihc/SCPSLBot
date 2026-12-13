@@ -24,6 +24,8 @@ internal sealed class WarmupControlsRuntime
 
     public SpecialWeaponsRuntime? SpecialWeapons { get; private set; }
 
+    internal bool AtSupplyStation(ReferenceHub hub) => supplies?.Contains(hub) == true;
+
     public void Init(BotPluginConfig pluginConfig, BotPresentationService presentation)
     {
         if (initialized)
@@ -98,6 +100,7 @@ internal sealed class WarmupControlsRuntime
             {
                 supplies = new SurfaceSupplyStation(items, controller.RequestItem);
                 PlayerEvents.Spawning += supplies.OnSpawning;
+                PlayerEvents.Hurting += supplies.OnHurting;
             }
             // The menu exists only while Standard warmup runs, so ServerKeybinds leaves native SSS
             // untouched otherwise.
@@ -150,6 +153,7 @@ internal sealed class WarmupControlsRuntime
     {
         if (supplies == null) return;
         PlayerEvents.Spawning -= supplies.OnSpawning;
+        PlayerEvents.Hurting -= supplies.OnHurting;
         supplies.Clear();
         supplies = null;
     }

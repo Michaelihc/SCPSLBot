@@ -19,16 +19,38 @@ internal sealed class SurfaceSupplyStation : SupplyShelf
         (ItemType.Medkit, "急救包", 1.25f),
         (ItemType.Adrenaline, "肾上腺素", 2.2f),
         (ItemType.GrenadeHE, "高爆手榴弹", 1.85f),
-        (ItemType.GunCOM15, "COM-15", 1.5f)
+        (ItemType.GunCOM15, "COM-15", 1.85f)
     };
 
     // Surveyed on the A1 side of the 15.0 reinforcement road.
     private static readonly Vector3[] Entry =
     {
-        new(-18.70f, 294.72f, -60.19f), new(-19.80f, 294.75f, -60.06f),
-        new(-17.93f, 294.71f, -60.27f), new(-18.54f, 294.96f, -58.85f),
-        new(-19.64f, 294.98f, -58.73f), new(-17.04f, 294.93f, -59.03f)
+        new(-18.09f, 295.11f, -57.99f), new(-18.20f, 294.86f, -59.40f),
+        new(-17.98f, 295.35f, -56.59f), new(-18.14f, 294.98f, -58.70f),
+        new(-18.04f, 295.23f, -57.29f), new(-17.93f, 295.48f, -55.89f)
     };
+
+    private const float Depth = 2.6f;
+    private const float HalfWidth = 2.4f;
+    private const float Grade = 0.175f;
+    protected override float DisplayYaw => 0;
+
+    internal bool Contains(ReferenceHub hub)
+    {
+        if (!open || hub == null) return false;
+        var local = hub.transform.position - Origin;
+        return local.x >= -Depth && local.x <= 0 && Mathf.Abs(local.z) <= HalfWidth
+            && Mathf.Abs(local.y - Grade * local.z - 1) < 1.8f;
+    }
+
+    // Keep the shelf safe in both directions without putting solid cover across A1.
+    internal void OnHurting(PlayerHurtingEventArgs ev)
+    {
+        if (open && ev.IsAllowed && ev.Attacker is { } attacker && WarmupManager.Instance.IsStandardWarmup
+            && (Contains(ev.Player.ReferenceHub) || Contains(attacker.ReferenceHub))
+            && WarmupParticipation.IsManagedRole(ev.Player.Role) && WarmupParticipation.IsManagedRole(attacker.Role))
+            ev.IsAllowed = false;
+    }
 
     private readonly LabApiItemGrantService items;
     private readonly Action<Player, string> request;
@@ -90,8 +112,12 @@ internal sealed class SurfaceSupplyStation : SupplyShelf
         Block(new(-0.12f, 2.64f, 0), new(0.04f, 0.045f, 4.56f), Teal, false);
         Sign(new(-0.13f, 2.32f, 0), 0.33f, "<color=#69F9DB>补给站</color>   /   按住 E 领取", 90);
         Sign(new(-0.13f, 2.32f, 1.64f), 0.23f, "<color=#FFCF74>← 人机战区</color>", 90);
-        Sign(new(-0.13f, 2.32f, -1.64f), 0.23f, "<color=#83D4FF>NTF   /   A1</color>", 90);
-        Light(new(-1.45f, 2.90f, 0), 16, 4);
+        Sign(new(-0.13f, 2.32f, -1.64f), 0.23f, "<color=#83D4FF>A1 安全区</color>", 90);
+        Block(new(-Depth, 0.04f, 0), new(0.06f, 0.035f, 2 * HalfWidth * Mathf.Sqrt(1 + Grade * Grade)),
+            Teal, false, pitch: -Mathf.Atan(Grade) * Mathf.Rad2Deg);
+        foreach (float z in new[] { -HalfWidth, HalfWidth })
+            Block(new(-Depth / 2, 0.04f + z * Grade, z), new(Depth, 0.035f, 0.06f), Teal, false);
+        Light(new(-1.2f, 2.80f, 0), 12, 4);
 
         for (int i = 0; i < Stock.Length; i++)
         {
@@ -101,7 +127,7 @@ internal sealed class SurfaceSupplyStation : SupplyShelf
             if (entry == null) continue;
             // Individual steps follow the grade of the kerb.
             float z = (1.5f - i) * 1.10f;
-            float height = 1.06f + z * 0.17f;
+            float height = 1.09f + z * Grade;
             var local = new Vector3(-0.37f, height, z);
             var point = Origin + local;
             Block(new(-0.33f, height - 0.73f, z), new(0.49f, 1.24f, 1.06f), Slate);

@@ -19,6 +19,8 @@ internal abstract class SupplyShelf : TourScenery
         (ItemType.GunCOM15, "COM-15", 1.65f)
     };
 
+    protected virtual float DisplayYaw => 90;
+
     private readonly List<(Vector3 point, ItemType type, float scale, Pickup? model)> displays = new();
 
     protected void Display(Vector3 point, ItemType type, float scale) => displays.Add((point, type, scale, null));
@@ -31,7 +33,7 @@ internal abstract class SupplyShelf : TourScenery
         {
             var (point, type, scale, model) = displays[i];
             if (model is { IsDestroyed: false }) continue;
-            model = Pickup.Create(type, point, Quaternion.Euler(0, 90, 0), Vector3.one * scale, networkSpawn: false)
+            model = Pickup.Create(type, point, Quaternion.Euler(0, DisplayYaw, 0), Vector3.one * scale, networkSpawn: false)
                 ?? throw new InvalidOperationException("Missing display item " + type);
             displays[i] = (point, type, scale, model);
             model.IsLocked = true;

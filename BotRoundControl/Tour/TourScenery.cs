@@ -47,10 +47,10 @@ internal class TourScenery
     }
 
     protected void Block(Vector3 local, Vector3 size, Color color, bool solid = true, float roll = 0,
-        AdminToys.PrimitiveToyType shape = AdminToys.PrimitiveToyType.Cube)
+        AdminToys.PrimitiveToyType shape = AdminToys.PrimitiveToyType.Cube, float pitch = 0)
     {
         var toy = PrimitiveObjectToy.Get(ToyFactory.Create<AdminToys.PrimitiveObjectToy>(
-            Origin + local, Quaternion.Euler(0, 0, roll), size));
+            Origin + local, Quaternion.Euler(pitch, 0, roll), size));
         toys.Add(toy);
         toy.Type = shape;
         toy.Flags = AdminToys.PrimitiveFlags.Visible | (solid ? AdminToys.PrimitiveFlags.Collidable : 0);
