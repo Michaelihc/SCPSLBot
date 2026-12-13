@@ -58,8 +58,10 @@ internal sealed partial class SurfaceTour
         v.Invitation.Clear();
         if (Now >= v.Deadline) { Release(v, true); return; }
         if (v.Transferring != null || Now < v.ConnectAt || !v.Player.Connection.isReady) return;
-        v.Player.RedirectToServer(betaPort);
         v.Transferring = v.Hub.connectionToClient;
+        // Omit the trailing unreliable world snapshot in the redirect's own flush.
+        NetworkServer.SetClientNotReady(v.Transferring);
+        v.Player.RedirectToServer(betaPort);
         transfers[v.Transferring] = v;
         Logger.Info($"[SurfaceTour] Player {v.Player.PlayerId} requested SR1 via UDP {betaPort}.");
     }
@@ -81,6 +83,7 @@ internal sealed partial class SurfaceTour
             var tour = BotRoundControl.BotRoundControlPlugin.Tour;
             if (tour == null || tour.transfers.Count == 0 || !tour.transfers.TryGetValue(__instance, out var v)) return true;
             if (v.Flushed) return Now >= v.ConnectAt + 1;
+            Logger.Info("[SurfaceTour] Flushing final SR1 redirect batch.");
             v.Flushed = true;
             return true;
         }
