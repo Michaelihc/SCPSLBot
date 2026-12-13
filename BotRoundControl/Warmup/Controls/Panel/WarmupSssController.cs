@@ -772,7 +772,7 @@ public sealed class WarmupSssController
             return;
         }
 
-        if (!items.Entries.ContainsKey(stableId))
+        if (!items.Entries.TryGetValue(stableId, out ItemCatalogEntry? entry))
         {
             pendingSelections.Clear(player.PlayerId, userId, PendingPanelAction.Item);
             RejectStale(player);
@@ -780,15 +780,13 @@ public sealed class WarmupSssController
         }
 
         ControlResult result = items.TryGrant(player, userId, stableId);
-        SendResult(player, result);
-        KeybindRegistry.InvalidatePlayer(player, SssInterest.Item | SssInterest.Cooldown, "item-requested");
         if (result.Succeeded)
         {
-            if (items.Entries.TryGetValue(stableId, out ItemCatalogEntry? entry))
-            {
-                ScheduleCooldownRefresh(userId, stableId, entry);
-            }
+            SendFeedback(player, Text(player, $"Received {entry.EnglishLabel}", $"已领取  ·  {entry.ChineseLabel}"));
+            ScheduleCooldownRefresh(userId, stableId, entry);
         }
+        else SendResult(player, result);
+        KeybindRegistry.InvalidatePlayer(player, SssInterest.Item | SssInterest.Cooldown, "item-requested");
     }
 
     private void OnTeleportChanged(Player player, DropdownSelection selection)

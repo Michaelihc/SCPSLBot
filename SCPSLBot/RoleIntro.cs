@@ -17,8 +17,9 @@ namespace SCPSLBot
     {
         public static RoleSpawnFlags Flags(RoleSpawnFlags flags, IntroIntent intent)
         {
-            // TODO(port-15): add RoleSpawnFlags.ShowIntroScreen for IntroIntent.Native and clear it for IntroIntent.Hidden.
-            return flags;
+            return intent == IntroIntent.Native
+                ? flags | RoleSpawnFlags.ShowIntroScreen
+                : flags & ~RoleSpawnFlags.ShowIntroScreen;
         }
     }
 }
