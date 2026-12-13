@@ -86,7 +86,7 @@ internal sealed partial class SurfaceTour
         var item = player.Items.FirstOrDefault(existing => existing.Type == type) ?? player.AddItem(type);
         if (item != null) player.CurrentItem = item;
         v.Feedback = item == null ? "背包已满" : v.Step == Lesson.Sandbox
-            ? $"{name}  ·  模仿使用，不消耗物品和弹药" : $"{name} 已放入背包  ·  用完可以再来取";
+            ? $"{name}  ·  伪装道具，可反复使用" : $"{name}  ·  可重复领取";
         v.FeedbackUntil = Now + 2;
     }
 

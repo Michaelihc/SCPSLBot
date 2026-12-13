@@ -30,10 +30,7 @@ internal sealed partial class PracticeRoom
         Block(new(0, 0.45f, -11.85f), new(width, 0.9f, 1.2f), Steel);
         Block(new(0, 0.91f, -11.85f), new(width + 0.1f, 0.08f, 1.3f), Slate);
         Block(new(0, 0.8f, -11.23f), new(width, 0.05f, 0.04f), accent, false);
-        Block(new(0, 2.55f, -12.72f), new(width, 0.72f, 0.1f), Steel, false);
-        Sign(new(0, 2.55f, -12.64f), 0.46f, Guard
-            ? "<color=#87F3E0>补给台</color>  /  按住 E 领取  ·  可重复取用"
-            : "<color=#FFCF74>道具台</color>  /  人类伪装下按住 E 取用", 180);
+        string key = Guard ? "<color=#87F3E0>按住 E</color>" : "<color=#FFCF74>按住 E</color>";
         foreach (int side in new[] { -1, 1 })
             Light(new(side * width * 0.26f, 2.65f, -10.9f), 58, 4);
 
@@ -44,7 +41,7 @@ internal sealed partial class PracticeRoom
             var local = new Vector3(x, 1.18f, -11.67f);
             Block(new(x, 0.97f, -11.72f), new(1.47f, 0.04f, 0.84f), Steel, false);
             Block(new(x, 1.69f, -12.49f), new(1.65f, 0.42f, 0.08f), Slate, false);
-            Sign(new(x, 1.69f, -12.42f), 0.26f, name, 180);
+            Sign(new(x, 1.69f, -12.42f), 0.25f, $"{key}   {name}", 180);
             // A shared pickup's native search locks it for one person. Give each
             // plinth its own multi-user interaction and keep the display locked.
             displays.Add((Origin + local, type, scale, null));
