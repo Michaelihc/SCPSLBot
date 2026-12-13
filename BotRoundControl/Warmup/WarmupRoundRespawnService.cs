@@ -104,7 +104,8 @@ namespace SCPSLBot.Warmup
             var seenPlayerIds = new HashSet<int>();
             foreach (Player player in Player.ReadyList)
             {
-                if (!IsEligibleRealPlayer(player) || WarmupParticipation.InExternalArena(player.ReferenceHub))
+                if (!IsEligibleRealPlayer(player) || WarmupParticipation.InExternalArena(player.ReferenceHub)
+                    || (player.Role == RoleTypeId.Spectator && global::BotRoundControl.BotRoundControlPlugin.Tour?.AwaitingEntry(player) == true))
                 {
                     continue;
                 }

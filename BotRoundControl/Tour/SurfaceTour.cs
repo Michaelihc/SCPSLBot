@@ -50,6 +50,7 @@ internal sealed partial class SurfaceTour
         internal readonly TourPlace Place = new();
         internal int Lane => Place.Seat;
         internal RoleTypeId? Assigning;
+        internal bool? PreviousGodMode;
         internal readonly TourRoute Route = new();
         internal readonly TourVoice Voice = new();
         internal Visitor(Player player)
@@ -61,7 +62,7 @@ internal sealed partial class SurfaceTour
             Key = Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(UserId)));
         }
         internal bool Valid => Hub != null && ReferenceEquals(Player.ReferenceHub, Hub)
-            && Eligible(Player) && Player.UserId == UserId;
+            && Eligible(Player, PreviousGodMode.HasValue) && Player.UserId == UserId;
     }
 
     internal SurfaceTour(BotRoundControl.BotRoundControlPlugin plugin, IHintDisplayProvider display)
@@ -85,7 +86,12 @@ internal sealed partial class SurfaceTour
 
     internal bool Owns(ReferenceHub hub) => !ReferenceEquals(hub, null) && group.ContainsKey(hub);
 
-    private static bool Eligible(Player player) => WarmupParticipation.IsParticipant(player)
+    internal bool AwaitingEntry(Player player) => Active && waiting.Any(v => ReferenceEquals(v.Player, player));
+
+    // Only the tour's own Tutorial assignment may continue a visit. An admin's
+    // Tutorial role is never an admission ticket or a warmup participant.
+    private static bool Eligible(Player player, bool exploring = false) => WarmupParticipation.IsRealPlayer(player)
+        && (exploring || WarmupParticipation.IsManagedRole(player.Role))
         && (player.Role == RoleTypeId.Spectator || player.RoleBase is IFpcRole)
         && !DuelIntegration.Owns(player.ReferenceHub);
 
@@ -157,7 +163,9 @@ internal sealed partial class SurfaceTour
     internal bool Command(Player player, string action, out string response)
     {
         response = "地表导览仅在标准热身期间开放。";
-        if (blocked || !Eligible(player) || !Active || (action != "skip" && !HsmAdapter.Hints.IsReady)) return false;
+        if (blocked || !Active || (action != "skip" && !HsmAdapter.Hints.IsReady)) return false;
+        if (!Eligible(player) && !(group.TryGetValue(player.ReferenceHub, out var explorer)
+            && ReferenceEquals(explorer.Player, player) && explorer.Valid)) return false;
         var current = waiting.FirstOrDefault(v => ReferenceEquals(v.Player, player));
         if (action == "pair")
         {
@@ -302,7 +310,7 @@ internal sealed partial class SurfaceTour
 
     private void DroppingItem(PlayerDroppingItemEventArgs ev)
     {
-        if (group.TryGetValue(ev.Player.ReferenceHub, out var v) && (v.Pool != null || (v.KitSerial != 0 && ev.Item.Serial == v.KitSerial)))
+        if (group.TryGetValue(ev.Player.ReferenceHub, out var v) && (v.PreviousGodMode.HasValue || v.Pool != null || (v.KitSerial != 0 && ev.Item.Serial == v.KitSerial)))
             ev.IsAllowed = false;
     }
 
@@ -327,8 +335,10 @@ internal sealed partial class SurfaceTour
     {
         waiting.Remove(visitor);
         bool participating = group.Remove(visitor.Hub);
+        bool returnToPlay = participating && restore && visitor.Valid;
         if (participating)
         {
+            EndExploration(visitor);
             visitor.Invitation.Clear();
             if (visitor.Transferring is { } connection)
             {
@@ -338,7 +348,6 @@ internal sealed partial class SurfaceTour
                     && ReferenceEquals(live, connection))
                     Mirror.NetworkServer.SetClientReady(connection);
             }
-            EndExploration(visitor);
             visitor.Voice.Close();
             ClearKit(visitor);
             ClosePair(visitor);
@@ -350,7 +359,7 @@ internal sealed partial class SurfaceTour
         Player player = visitor.Player;
         if (visitor.Hub == null || player.IsDestroyed) return;
         hints.Remove(player, Tag);
-        if (!participating || !restore || !visitor.Valid) return;
+        if (!returnToPlay) return;
         try
         {
             player.SetRole(RoleTypeId.Spectator, RoleChangeReason.RemoteAdmin, RoleIntro.Flags(RoleSpawnFlags.All, IntroIntent.Hidden));

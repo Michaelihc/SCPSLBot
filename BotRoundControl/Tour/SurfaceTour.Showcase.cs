@@ -20,7 +20,6 @@ internal sealed partial class SurfaceTour
 
     private void EnterGallery(Visitor v)
     {
-        EndExploration(v);
         if (!galleryOpen)
         {
             galleryOpen = true;
@@ -35,7 +34,11 @@ internal sealed partial class SurfaceTour
     {
         Vector3 seat = gallery.Seat(v.Lane);
         if (!TourRoute.Supported(seat)) throw new InvalidOperationException("Gallery floor unavailable.");
-        if (v.Step == Lesson.Arriving) Assign(v, RoleTypeId.Scientist);
+        if (v.Step == Lesson.Arriving)
+        {
+            EndExploration(v);
+            Assign(v, RoleTypeId.Scientist);
+        }
         TourRoute.Face(v.Player, seat, seat + Vector3.forward);
         Enter(v, Lesson.Gallery, "showcase");
     }

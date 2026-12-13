@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using InventorySystem.Items;
 using LabApi.Features.Wrappers;
 using PlayerRoles;
 using PlayerRoles.PlayableScps.Scp953;
@@ -54,7 +55,10 @@ internal sealed partial class SurfaceTour
             padOpen = true;
             pad.Open();
         }
-        Assign(v, RoleTypeId.NtfPrivate);
+        v.PreviousGodMode = v.Player.IsGodModeEnabled;
+        Assign(v, RoleTypeId.Tutorial);
+        v.Player.IsGodModeEnabled = true;
+        v.Player.CurrentItem = v.Player.AddItem(ItemType.Flashlight);
         v.Route.FaceEntrance(v.Player);
         Enter(v, Lesson.Surface);
     }
