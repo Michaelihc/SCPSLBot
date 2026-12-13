@@ -53,7 +53,9 @@ After a knockout you respawn behind the red line. Cross it again when you're rea
 You can experience a grapple and see your copied identity. For a voice check with a real
 listener, both players can enter `.tour pair` in the gallery. Use `.tour 953` to
 reach the gallery or switch groups, `.tour done` to finish group practice, `.tour retry`
-to reset, `.tour skip` to opt out and `.tour` to replay.
+to reset, `.tour skip` for regular bot combat and `.tour` to replay. The panels on
+either side of spawn also let you switch groups or finish. When the SR1 route is
+enabled, hold E on the green button to transfer. Staying local is the default.
 
 **Arenas and population.** Arena occupancy drives the managed bot population:
 

@@ -27,7 +27,7 @@ Use the default game bindings shown in the prompts or your rebound equivalents.
 - Explore Surface in any order. The cyan dot on the north-up map shows your position
   and heading. Cyan labels mark landmarks. Use Left Alt to fly within the Surface
   boundary and toggle it again near clear ground to land. Leaving the boundary
-  returns you to Gate A.
+  returns you to Gate A. For regular bot combat, enter `.tour skip` at any time.
 - The gold diamond and arrow point to the transfer circle. Stay inside for three
   continuous seconds to enter the shared SCP-953 gallery. Stepping out cancels the
   countdown. Each visitor can come and go at their own pace.
@@ -52,8 +52,9 @@ Use the default game bindings shown in the prompts or your rebound equivalents.
 - In either group, face the shelf behind spawn and hold E on an item to equip it.
   Everyone can use the same display at once. Selecting an item you already have
   equips it again. Guards can replace spent supplies. All items are optional.
-- There is no kill quota. Hold E on a teal return panel or type `.tour 953` to change sides.
-  Use `.tour retry` to reset just yourself or `.tour done` to finish.
+- There is no kill quota. At either side of spawn, hold E on the teal button to
+  return to the gallery or the white button to finish. The commands are `.tour 953`
+  and `.tour done` respectively. Use `.tour retry` to reset just yourself.
 - **Optional voice check.** In the gallery, enter `.tour pair` to wait up to 30 seconds
   for another volunteer. Repeat the command or choose a pedestal to cancel. Each
   player gets 25 seconds as SCP-953 wearing the other player's guard identity.
@@ -75,16 +76,17 @@ Use the default game bindings shown in the prompts or your rebound equivalents.
   leaves first-join completion unchanged. Joining replaces your loadout and exiting
   returns you to ordinary Surface warmup.
 
-**Optional 15.0 beta transfer.** Leave `tour_beta_reconnect_port: 0` until the beta is
-open. To offer direct entry after completing practice, set it to the UDP routing
-port of the paired 15.0 game server. As with ServerTransfer, the client reconnects on
+**Optional SR1 transfer.** Leave `tour_beta_reconnect_port: 0` until SR1 accepts
+15.0 clients and its route is verified. To offer direct entry after practice, set
+the UDP routing port for SR1. As with ServerTransfer, the client reconnects on
 the **original join address**. Every advertised entry address must route that port to
 the intended live server. Verify the route and available capacity before enabling it.
-The tour does not reserve a slot or check the remote population. Hold the interaction
-key on the green button to join. Ignoring it returns the player to warmup.
+Use a distinct port from the bot server's own game port. The tour does not reserve
+a slot or check the remote population. Hold E on green to join SR1 or on white to
+return to bot combat immediately. Letting the timer expire also returns you to bots.
 
-Up to 30 visitors share Surface and the gallery. Each group activity opens rooms of
-five as needed, so all 30 can choose the same side. The four individual teaching
+Up to 30 visitors share Surface and the gallery. Gold opens rooms of five and Red
+opens rooms of six, so all 30 can choose the same side. The four individual teaching
 lanes are optional. When they are occupied, both group activities remain available.
 Visitors beyond 30 can continue warmup while waiting.
 A seven-minute limit releases the space without credit for an unfinished visit.
