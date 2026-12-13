@@ -110,7 +110,7 @@ effects, adds nothing to arena population, has no warmup controls and is not pro
 
 ## Player controls
 
-**A1 supply station.** Hold E over a medkit, adrenaline, HE grenade or COM-15
+**A1 supply station.** Hold E over a medkit, adrenaline, HE grenade or Logicer
 to take one. The item stays on the shelf for everyone. The same inventory checks,
 item limits and cooldowns apply as in the warmup menu. No settings tab or
 console binding is needed. Inside the teal lines, bots ignore you and combat

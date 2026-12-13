@@ -19,7 +19,7 @@ internal sealed class SurfaceSupplyStation : SupplyShelf
         (ItemType.Medkit, "急救包", 1.25f),
         (ItemType.Adrenaline, "肾上腺素", 2.2f),
         (ItemType.GrenadeHE, "高爆手榴弹", 1.85f),
-        (ItemType.GunCOM15, "COM-15", 1.85f)
+        (ItemType.GunLogicer, "Logicer", 0.82f)
     };
 
     // Surveyed on the A1 side of the 15.0 reinforcement road.
