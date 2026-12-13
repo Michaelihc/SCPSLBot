@@ -119,13 +119,13 @@ internal sealed partial class SurfaceTour
                     if (betaPort != 0 && betaPort != Server.Port)
                     {
                         FaceStart(v);
-                        route.OfferTransfer(p => JoinBeta(v, p));
+                        route.OfferTransfer((p, join) => ChooseDestination(v, p, join));
                         v.Deadline += 10;
                     }
                 }
                 if (Now < v.Deadline) break;
                 Release(v, true);
-                player.SendBroadcast(v.PracticeOnly ? "SCP-953 练习完成  ·  已返回热身" : "15.0 导览完成  ·  已返回热身  ·  输入 .tour 重温", 5);
+                player.SendBroadcast(v.PracticeOnly ? "SCP-953 练习完成  ·  已返回人机战斗" : "15.0 导览完成  ·  已返回人机战斗  ·  输入 .tour 重温", 5);
                 return;
             default:
                 if (player.RoleBase is not Scp953Role fox) { Release(v, false); return; }
@@ -137,15 +137,21 @@ internal sealed partial class SurfaceTour
         if (refresh && v.Step != Lesson.Preparing && Owns(v.Hub)) Guide(v);
     }
 
-    private void JoinBeta(Visitor v, Player player)
+    private void ChooseDestination(Visitor v, Player player, bool join)
     {
         if (!ReferenceEquals(player, v.Player) || !group.TryGetValue(v.Hub, out var current) || !ReferenceEquals(v, current)
             || !Active || v.Step != Lesson.Finish || v.Redirected || Now >= v.Deadline
             || !v.Valid || !player.IsAlive || !player.Connection.isReady || betaPort == 0 || betaPort == Server.Port) return;
+        if (!join)
+        {
+            // Release on the next tick, outside the button callback.
+            v.Deadline = Now;
+            return;
+        }
         v.Redirected = true;
         v.Deadline = Now + 5;
         player.RedirectToServer(betaPort);
-        Logger.Info($"[SurfaceTour] Player {player.PlayerId} requested 15.0 beta via UDP {betaPort}.");
+        Logger.Info($"[SurfaceTour] Player {player.PlayerId} requested SR1 via UDP {betaPort}.");
     }
 
     private void Guide(Visitor v)
@@ -153,10 +159,11 @@ internal sealed partial class SurfaceTour
         Player p = v.Player;
         if (v.Step == Lesson.Finish)
         {
-            string action = v.Redirected ? "正在连接 15.0 测试服…" :
-                v.Route.HasTransfer ? "对准绿色按钮，按住 E 加入 15.0 测试服" :
+            string action = v.Redirected ? "正在连接 SR1…" :
+                v.Route.HasTransfer ? "对准按钮按住 E  ·  留在本服，或选择绿色按钮前往 SR1" :
                 v.Pool != null ? "下次可以从展厅选择另一种身份。" : "下一局，试试怎么混进人群吧。";
-            Show(v, v.Pool != null ? "训练完成" : "操作练习完成", action, $"留在本服  ·  {Mathf.CeilToInt(v.Deadline - Now)} 秒后返回热身");
+            Show(v, v.Pool != null ? "训练完成" : "操作练习完成", action,
+                v.Redirected ? "" : $"{Mathf.CeilToInt(v.Deadline - Now)} 秒后自动返回本服人机战斗");
             return;
         }
         var fox = p.RoleBase as Scp953Role;
@@ -193,7 +200,7 @@ internal sealed partial class SurfaceTour
         string footer = $"15.0  ·  {(v.LastTrial ? "实战" : v.Step <= Lesson.Conceal ? "潜伏" : "追猎")}  ·  .tour retry 重试  ·  .tour skip 跳过";
         if (v.Step == Lesson.Gallery) footer = v.PairUntil > Now
             ? $"等待真人搭档 {Mathf.CeilToInt(v.PairUntil - Now)} 秒  ·  .tour pair 取消  ·  也可直接选择台座"
-            : "低头对准台座，按住 E  ·  .tour pair 双人试音与身份互换  ·  .tour skip 退出";
+            : "低头对准台座，按住 E  ·  .tour pair 双人试音与身份互换  ·  .tour skip 人机战斗";
         else footer = "目标均为训练假人  ·  " + footer;
         if (v.Step is Lesson.Mask or Lesson.Mimic or Lesson.Bewitch)
             footer = "练习中自动补充妖力  ·  对局中伪装后靠近人类可加快恢复\n" + footer;

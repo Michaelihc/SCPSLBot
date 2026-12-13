@@ -224,7 +224,7 @@ internal sealed partial class SurfaceTour
             }
             if (!current.PracticeOnly) Remember(current);
             Release(current, true);
-            response = "已退出导览。输入 .tour 可再次参加。";
+            response = "已返回人机战斗。输入 .tour 可再次参加导览。";
             return true;
         }
         response = "你已报名。输入 .tour skip 退出。";

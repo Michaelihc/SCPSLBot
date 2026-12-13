@@ -57,7 +57,7 @@ internal sealed partial class SurfaceTour
 
         v.Navigation.Update(player);
         if (!refresh) return;
-        string footer = ".tour retry 返回 A 门  ·  .tour 953 直接进入展厅  ·  .tour skip 退出";
+        string footer = ".tour skip 进入人机战斗  ·  .tour 953 直接进入展厅  ·  .tour retry 返回 A 门";
         if (v.Deadline - Now < 45) footer = $"剩余 {Mathf.CeilToInt(v.Deadline - Now)} 秒  ·  " + footer;
         if (v.OnPadSince is float since)
         {

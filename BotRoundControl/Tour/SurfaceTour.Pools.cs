@@ -56,9 +56,11 @@ internal sealed partial class SurfaceTour
         pool!.Members.Add(v);
         v.Route.SetStart(pool.Room.Start(v.Place.Station));
         if (!create) return;
-        pool.Room.Open(pool.Number, (player, point) =>
+        pool.Room.Open(pool.Number, (player, point, finish) =>
         {
-            if (ParticipantAt(player, point) is { } visitor) visitor.ReturnRequested = true;
+            if (ParticipantAt(player, point) is not { } visitor) return;
+            if (finish) visitor.FinishRequested = true;
+            else visitor.ReturnRequested = true;
         }, (player, point, type, name) =>
         {
             if (ParticipantAt(player, point) is { } visitor) TakeSupply(visitor, type, name);
@@ -267,8 +269,8 @@ internal sealed partial class SurfaceTour
             ? GuardPrompt(v, pool)
             : FoxPrompt(v, pool);
         if (Now < v.FeedbackUntil) info = v.Feedback;
-        string footer = (guard ? "起点后方有补给台" : "起点后方有道具台") +
-            "  ·  .tour 953 返回展厅  ·  .tour done 完成  ·  .tour retry 重置";
+        string footer = (guard ? "身后补给台" : "身后道具台") +
+            "  ·  起点两侧按住 E 离场  ·  .tour 953 展厅  ·  .tour done 完成  ·  .tour retry 重置";
         if (v.Deadline - Now < 45) footer = $"剩余 {Mathf.CeilToInt(v.Deadline - Now)} 秒  ·  " + footer;
         Show(v, $"{title}  ·  玩家 {pool.Members.Count}/{pool.Room.Capacity}  ·  击杀 {v.Kills}", info, footer);
     }

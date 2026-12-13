@@ -40,7 +40,7 @@ internal sealed partial class PracticeRoom : TourScenery
         Origin = new Vector3(90 + 46 * (cell % 3), 480, 60 + 50 * (cell / 3));
     }
 
-    internal void Open(int number, Action<Player, Vector3> goBack, Action<Player, Vector3, ItemType, string> take)
+    internal void Open(int number, Action<Player, Vector3, bool> leave, Action<Player, Vector3, ItemType, string> take)
     {
         var accent = Guard ? Red : Gold;
         Waypoint(new(20, 16, 28));
@@ -58,9 +58,8 @@ internal sealed partial class PracticeRoom : TourScenery
                 Block(new(side * (4.7f + i), 3, 12.77f), new(0.18f, 4.5f - i, 0.08f), accent, false);
             Vector3 panel = new(7.35f * side, 1.25f, -7.7f);
             Block(panel, new(2.1f, 2.5f, 0.36f), Steel);
-            Block(panel, new(1.95f, 0.68f, 0.4f), Teal, false);
-            Sign(panel + Vector3.back * 0.22f, 0.21f, "<color=#162936>返回展厅</color>");
-            Button(panel + Vector3.back * 0.25f, new(2, 0.95f, 0.13f), 0.65f, p => goBack(p, Origin + panel));
+            ExitButton(panel + Vector3.up * 0.4f, Teal, "返回展厅", false);
+            ExitButton(panel - Vector3.up * 0.4f, Color.white, "完成训练", true);
         }
         Block(new(0, 0.015f, -6), new(17.7f, 0.02f, 0.32f), accent, false);
         for (int i = 0; i < Columns.Length; i++)
@@ -68,5 +67,13 @@ internal sealed partial class PracticeRoom : TourScenery
         string label = Guard ? "<color=#FF8F86>对抗 953  /  训练假人" : "<color=#FFCF74>扮演 953  /  科学家假人";
         Sign(new(0, 4.7f, 12.7f), 0.91f, label + $"</color>  ·  0{number}");
         OpenSupplies(take);
+
+        void ExitButton(Vector3 center, Color color, string label, bool finish)
+        {
+            Block(center, new(1.95f, 0.66f, 0.4f), color, false);
+            Sign(center + Vector3.back * 0.22f, 0.24f, $"<color=#162936>{label}</color>");
+            Button(center + Vector3.back * 0.25f, new(1.95f, 0.66f, 0.13f), 0.65f,
+                p => leave(p, Origin + center, finish));
+        }
     }
 }
