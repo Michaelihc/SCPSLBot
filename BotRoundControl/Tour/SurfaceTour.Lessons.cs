@@ -27,6 +27,7 @@ internal sealed partial class SurfaceTour
         internal bool StatueWarning;
         internal bool Joining;
         internal float ConnectAt;
+        internal Mirror.NetworkConnectionToClient? Transferring;
         internal readonly MatchInvitation Invitation = new();
         internal string Feedback = "";
         internal float FeedbackUntil;
