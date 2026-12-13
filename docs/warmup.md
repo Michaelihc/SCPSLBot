@@ -75,8 +75,8 @@ admin runs `bot_manage`.
 **Arena entry and Surface rules.**
 
 - Surface and LCZ placement use the game's NTF Private and Class-D spawnpoints.
-  With the tour and warmup controls enabled, Surface NTF Privates start behind
-  cover at the A1 supply station. If the entry area is obstructed the native spawn is used.
+  With the tour and warmup controls enabled, Surface NTF Privates start beside
+  the A1 supply station. If the entry area is obstructed the native spawn is used.
 - HCZ/EZ entry rotates across distinct generated rooms. It uses the native named-door registry with
   the same collision-safe resolver as RA `doortp`, and falls back to SCP-939's native spawn if no door
   target is available.
@@ -110,11 +110,11 @@ effects, adds nothing to arena population, has no warmup controls and is not pro
 
 ## Player controls
 
-**A1 supply station.** Hold E over a medkit, adrenaline, painkillers or a flashlight
+**A1 supply station.** Hold E over a medkit, adrenaline, HE grenade or COM-15
 to take one. The item stays on the shelf for everyone. The same inventory checks,
 item limits and cooldowns apply as in the warmup menu. No settings tab or
-console binding is needed. Walk left into the other lane and follow the road uphill
-to find the Chaos bots.
+console binding is needed. Inside the teal lines, bots ignore you and combat
+damage is blocked in both directions. Head uphill along either lane to join combat.
 
 While Standard warmup is active, Server-Specific Settings (SSS) provide personalized controls. The
 menu registers only during Standard warmup and follows `bot_warmup`.
