@@ -24,10 +24,14 @@ Mandarin tour. Install the matching 15.0 builds of HsmAdapter and HintServiceMeo
 for the on-screen directions and control prompts. The narration ships inside BotRoundControl.
 Use the default game bindings shown in the prompts or your rebound equivalents.
 
-- Explore Surface in any order. The cyan dot on the north-up map shows your position
+- Explore Surface as Tutorial with god mode and a flashlight. Bots ignore explorers.
+  The cyan dot on the north-up map shows your position
   and heading. Cyan labels mark landmarks. Use Left Alt to fly within the Surface
   boundary and toggle it again near clear ground to land. Leaving the boundary
-  returns you to Gate A. For regular bot combat, enter `.tour skip` at any time.
+  returns you to Gate A. Protection ends as you enter the gallery as a Scientist
+  or leave the tour. Enter `.tour skip` to join regular combat as an NTF Private.
+  At the A1 supply station, hold E on an item to take a copy, then head left
+  to the other lane and up the road to the Chaos bots.
 - The gold diamond and arrow point to the transfer circle. Stay inside for three
   continuous seconds to enter the shared SCP-953 gallery. Stepping out cancels the
   countdown. Each visitor can come and go at their own pace.

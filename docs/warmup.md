@@ -43,7 +43,8 @@ In bots-only mode you add the bots:
 Requires `bots_only: false`.
 
 **15.0 first join.** The [Surface tour](../BotRoundControl/README.md#150-first-join-tour)
-lets new arrivals explore on foot or fly with Left Alt. Stay in the gold circle for
+starts new arrivals as Tutorial with god mode and only a flashlight. Bots ignore
+them. Explore on foot or fly with Left Alt. Stay in the gold circle for
 three seconds to enter the shared SCP-953 gallery. Hold E at a gold pedestal to play
 as SCP-953, red to face a training SCP-953 as a guard, or teal for individual lessons.
 Gold rooms hold five players. In Red, one to six guards face a single SCP-953 dummy.
@@ -73,7 +74,9 @@ admin runs `bot_manage`.
 
 **Arena entry and Surface rules.**
 
-- Surface and LCZ placement use the game's native NTF Private and Class-D spawnpoints.
+- Surface and LCZ placement use the game's NTF Private and Class-D spawnpoints.
+  With the tour and warmup controls enabled, Surface NTF Privates start behind
+  cover at the A1 supply station. If the entry area is obstructed the native spawn is used.
 - HCZ/EZ entry rotates across distinct generated rooms. It uses the native named-door registry with
   the same collision-safe resolver as RA `doortp`, and falls back to SCP-939's native spawn if no door
   target is available.
@@ -100,10 +103,18 @@ disabled during Standard warmup by default (`disable_native_respawn_waves_in_war
 player and bot respawns continue. Setting the option to `false`, switching warmup off or unloading
 SCPSLBot releases the restriction without overwriting native timers or token counts.
 
-**Tutorial.** Admin-assigned Tutorial is outside all warmup management. It keeps native spawning and
+**Tutorial.** The tour restores the visitor's previous god mode when leaving Surface exploration.
+Skipping returns the player to bot combat as an NTF Private.
+Admin-assigned Tutorial is outside all warmup management. It keeps native spawning and
 effects, adds nothing to arena population, has no warmup controls and is not protected by safezones.
 
 ## Player controls
+
+**A1 supply station.** Hold E over a medkit, adrenaline, painkillers or a flashlight
+to take one. The item stays on the shelf for everyone. The same inventory checks,
+item limits and cooldowns apply as in the warmup menu. No settings tab or
+console binding is needed. Walk left into the other lane and follow the road uphill
+to find the Chaos bots.
 
 While Standard warmup is active, Server-Specific Settings (SSS) provide personalized controls. The
 menu registers only during Standard warmup and follows `bot_warmup`.
