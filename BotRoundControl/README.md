@@ -38,12 +38,22 @@ Use the default game bindings shown in the prompts or your rebound equivalents.
   return three seconds after defeat. Human disguises let you approach. The HUD
   shows how many are within your Bewitch range while disguised, then how many
   are Hexed in the room. This is free play with no kill quota.
-- **Red** puts you on a guard team against an SCP-953 dummy that approaches in disguise,
-  uses Bewitch and attacks. Cross the red line to engage. Neither side can deal damage
-  across it. A knockout returns you to the start. The dummy has reduced health and
-  no sustained Hume Shield for practice.
+- **Red** works alone or with other guards. Cross the red line to face one SCP-953
+  training dummy. It approaches in disguise, uses Bewitch and charges at a Hexed
+  guard. Sidestep to dodge or let it catch you to experience the drag. After it
+  copies you, look back across the line to see your uniform and name. A missed
+  charge leads to claw attacks. Behind the line you can rest. A knockout returns
+  you to the start with a fresh kit. The dummy has reduced health and no sustained
+  Hume Shield for practice.
 - In either group, hold E on a teal return panel or type `.tour 953` to change sides.
   Use `.tour retry` to reset just yourself or `.tour done` to finish.
+- **Optional voice check.** In the gallery, enter `.tour pair` to wait up to 30 seconds
+  for another volunteer. Repeat the command or choose a pedestal to cancel. Each
+  player gets 25 seconds as SCP-953 wearing the other player's guard identity.
+  With the default bindings, V speaks to nearby players while disguised and Q uses
+  team-wide SCP chat. The guard can respond with Q. The HUD identifies the active
+  channel. Voice is optional and normal chat routing still applies. Both players
+  return to the gallery after the second turn or when either uses `.tour 953`.
 - **Teal** starts the individual control exercises. Choose Scientist in the human
   disguise menu. Complete the simulated
   medkit use. The practice kit is reclaimed after the animation. Get within three
