@@ -14,8 +14,9 @@ internal sealed partial class PracticeRoom : TourScenery
     internal int Capacity => Columns.Length;
     internal bool Guard { get; }
     internal float Line => Origin.z - 6;
-    internal bool AtRest(Vector3 point) =>
-        Mathf.Abs(point.x - Origin.x) < 5.6f && point.z < Line - 0.5f && Inside(point);
+    internal bool AtRest(Vector3 point, Vector3 forward) =>
+        point.z < Line - 0.5f && Inside(point) && Mathf.Abs(point.x - Origin.x) < 5.6f
+        && Mathf.Abs(point.x - Origin.x + forward.x * 2.5f) < 6;
     internal Vector3 Start(int station) => Origin + new Vector3(Columns[station], 1, -9);
     internal Vector3 Target(int station) => Origin + (Guard ? new Vector3(0, 1, 5)
         : new Vector3(Columns[station], 1, station % 3 * 2 - 1));

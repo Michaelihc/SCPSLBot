@@ -45,9 +45,10 @@ internal static class TourDisplay
         var text = parent.AddText(value);
         text.Position.Position = Position.Absolute;
         text.Position.Left = x;
-        text.Position.Top = y - 10;
+        float height = Mathf.Max(20, size * 1.4f);
+        text.Position.Top = y - height / 2;
         text.Size.Width = width;
-        text.Size.Height = 20;
+        text.Size.Height = height;
         text.Spacing.MarginLeft = text.Spacing.MarginRight = text.Spacing.MarginTop = text.Spacing.MarginBottom = 0;
         text.Spacing.PaddingLeft = text.Spacing.PaddingRight = text.Spacing.PaddingTop = text.Spacing.PaddingBottom = 0;
         text.Text.Font = FontType.RobotoMedium;

@@ -26,13 +26,13 @@ internal sealed partial class SurfaceTour
         var forward = v.Player.Camera.forward;
         if (forward.z < 0.8f || Mathf.Abs(forward.y) > 0.55f) return false;
         if (v.Step == Lesson.Finish) return Vector3.Distance(v.Player.Position, v.Route.Start) < 2;
-        return InPool(v) && Now - v.Since >= InviteAfter && v.Pool!.Room.AtRest(v.Player.Position);
+        return InPool(v) && Now - v.Since >= InviteAfter && v.Pool!.Room.AtRest(v.Player.Position, forward);
     }
 
     private void UpdateInvitation(Visitor v)
     {
         if (!CanInvite(v)) { v.Invitation.Clear(); return; }
-        v.Invitation.Update(v.Player, p => JoinMatch(v, p));
+        if (!v.Invitation.InPlace(v.Player)) v.Invitation.Update(v.Player, p => JoinMatch(v, p));
     }
 
     private void JoinMatch(Visitor v, Player player)
@@ -64,7 +64,7 @@ internal sealed partial class SurfaceTour
                 readyAt = Now + 0.9f;
                 return;
             }
-            if (Now < readyAt || armed) return;
+            if (Now < readyAt) return;
             try
             {
                 if (canvas == null)
@@ -109,21 +109,22 @@ internal sealed partial class SurfaceTour
             root.Flex.Grow = 1;
             root.SortOrder = 110;
             Color ink = new Color32(8, 23, 32, 246), mint = new Color32(93, 247, 211, 255);
-            var card = Box(root, 18, 32, 230, 108, ink, 8);
-            Box(card, 14, 14, 33, 33, new Color32(20, 65, 66, 255), 7);
-            foreach (int x in new[] { 23, 31 })
+            var card = Box(root, 24, 42, 356, 158, ink, 12);
+            Box(card, 20, 20, 54, 54, new Color32(20, 65, 66, 255), 10);
+            foreach (int x in new[] { 35, 48 })
             {
-                Line(card, new(x, 24), new(x + 6, 30), 2.5f, mint);
-                Line(card, new(x + 6, 30), new(x, 36), 2.5f, mint);
+                Line(card, new(x, 36), new(x + 10, 47), 4, mint);
+                Line(card, new(x + 10, 47), new(x, 58), 4, mint);
             }
-            Label(card, 58, 19, 154, "SR1   /   真人对局", 12, mint);
-            Label(card, 57, 39, 165, "准备好实战了吗？", 17, Color.white);
-            Box(card, 14, 59, 202, 1, new Color32(53, 79, 87, 255));
-            Label(card, 14, 82, 32, "按住", 13, Color.white);
-            var key = Box(card, 46, 70, 25, 24, mint, 4);
-            Label(key, 0, 12, 25, "E", 16, ink).Text.Align = TextAnchor.MiddleCenter;
-            Label(card, 78, 82, 34, "加入", 13, Color.white);
-            Label(card, 120, 82, 98, "松开即可取消", 12, new Color32(167, 194, 202, 255));
+            Label(card, 92, 30, 240, "SR1   /   真人对局", 19, mint);
+            Label(card, 90, 62, 255, "准备好实战了吗？", 28, Color.white);
+            Box(card, 20, 91, 316, 1.5f, new Color32(61, 91, 99, 255));
+            Label(card, 20, 124, 50, "按住", 21, Color.white);
+            var key = Box(card, 72, 106, 40, 36, mint, 6);
+            Label(key, 0, 18, 40, "E", 24, ink).Text.Align = TextAnchor.MiddleCenter;
+            Label(card, 122, 124, 94, "直接加入", 21, Color.white);
+            Label(card, 240, 124, 96, "松开取消", 19, new Color32(177, 202, 211, 255))
+                .Text.Align = TextAnchor.MiddleRight;
         }
     }
 }
