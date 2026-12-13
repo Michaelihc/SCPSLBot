@@ -17,6 +17,7 @@ internal sealed class WarmupControlsRuntime
 {
     private WarmupSssController? controller;
     private LabApiItemGrantService? items;
+    private SurfaceSupplyStation? supplies;
     private string roundId = string.Empty;
     private int roundGeneration;
     private bool initialized;
@@ -93,6 +94,11 @@ internal sealed class WarmupControlsRuntime
 
         try
         {
+            if (pluginConfig.EnableSurfaceTour && items != null)
+            {
+                supplies = new SurfaceSupplyStation(items, controller.RequestItem);
+                PlayerEvents.Spawning += supplies.OnSpawning;
+            }
             // The menu exists only while Standard warmup runs, so ServerKeybinds leaves native SSS
             // untouched otherwise.
             if (WarmupManager.Instance.IsStandardWarmup)
@@ -111,6 +117,7 @@ internal sealed class WarmupControlsRuntime
         }
         catch
         {
+            RemoveStation();
             controller.Disable();
             controller = null;
             weapons.Disable();
@@ -130,12 +137,21 @@ internal sealed class WarmupControlsRuntime
         initialized = false;
         ServerEvents.RoundRestarted -= OnRoundRestarted;
         WarmupManager.Instance.ModeChanged -= OnModeChanged;
+        RemoveStation();
         controller?.Disable();
         controller = null;
         SpecialWeapons?.Disable();
         SpecialWeapons = null;
         items = null;
         roundId = string.Empty;
+    }
+
+    private void RemoveStation()
+    {
+        if (supplies == null) return;
+        PlayerEvents.Spawning -= supplies.OnSpawning;
+        supplies.Clear();
+        supplies = null;
     }
 
     private void OnModeChanged(WarmupMode mode)
@@ -150,6 +166,7 @@ internal sealed class WarmupControlsRuntime
             }
             else
             {
+                supplies?.Clear();
                 controller?.Disable();
                 SpecialWeapons?.Disable();
             }
@@ -162,6 +179,7 @@ internal sealed class WarmupControlsRuntime
 
     private void OnRoundRestarted()
     {
+        supplies?.Clear();
         AdvanceRound();
         items?.BeginRound(roundId);
         try

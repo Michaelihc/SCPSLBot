@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace SCPSLBot.Warmup;
 
-internal sealed partial class PracticeRoom : TourScenery
+internal sealed partial class PracticeRoom : SupplyShelf
 {
     private static readonly float[] FoxColumns = new float[TourPlace.Foxes] { 0, -2.5f, 2.5f, -5, 5 };
     private static readonly float[] GuardColumns = new float[TourPlace.Guards] { -1, 1, -3, 3, -5, 5 };

@@ -760,7 +760,14 @@ public sealed class WarmupSssController
             return;
         }
 
-        if (!TryAuthorizeCallback(player, NoPermission, out string userId, PanelActionKind.Item))
+        RequestItem(player, stableId);
+    }
+
+    // A supply shelf is another explicit request. Never change the player's
+    // staged menu selection, or give the shelf a separate cooldown or ledger.
+    internal void RequestItem(Player player, string stableId)
+    {
+        if (!enabled || items == null || !TryAuthorizeCallback(player, NoPermission, out string userId, PanelActionKind.Item))
         {
             return;
         }
