@@ -1,9 +1,12 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using DisplayKit.Elements;
+using HarmonyLib;
 using LabApi.Features.Wrappers;
 using Mirror;
 using PlayerRoles.PlayableScps.Scp953;
+using SCPSLBot.Infrastructure;
 using UnityEngine;
 using UnityEngine.UIElements;
 using static SCPSLBot.Warmup.TourDisplay;
@@ -55,12 +58,32 @@ internal sealed partial class SurfaceTour
         v.Invitation.Clear();
         if (Now >= v.Deadline) { Release(v, true); return; }
         if (v.Transferring != null || Now < v.ConnectAt || !v.Player.Connection.isReady) return;
-        // Stop streaming world snapshots to this client before it tears down
-        // the receive handler. Mirror still flushes direct messages while not ready.
-        v.Transferring = v.Hub.connectionToClient;
-        NetworkServer.SetClientNotReady(v.Transferring);
         v.Player.RedirectToServer(betaPort);
+        v.Transferring = v.Hub.connectionToClient;
+        transfers[v.Transferring] = v;
         Logger.Info($"[SurfaceTour] Player {v.Player.PlayerId} requested SR1 via UDP {betaPort}.");
+    }
+
+    private readonly Dictionary<NetworkConnectionToClient, Visitor> transfers =
+        new(ManagedReferenceComparer<NetworkConnectionToClient>.Instance);
+
+    // A redirect stops the client's transport from inside its receive queue.
+    // Flush the redirect normally, then hold later gameplay batches until the
+    // departing client disconnects. LiteNetLib still handles reliable delivery.
+    [HarmonyPatch(typeof(NetworkConnectionToClient), "Update")]
+    private static class RedirectFlush
+    {
+        private static bool Prepare() => BotRoundControl.BotRoundControlPlugin.Instance?.Config is
+            { EnableSurfaceTour: true, TourBetaReconnectPort: > 0 };
+
+        private static bool Prefix(NetworkConnectionToClient __instance)
+        {
+            var tour = BotRoundControl.BotRoundControlPlugin.Tour;
+            if (tour == null || tour.transfers.Count == 0 || !tour.transfers.TryGetValue(__instance, out var v)) return true;
+            if (v.Flushed) return Now >= v.ConnectAt + 1;
+            v.Flushed = true;
+            return true;
+        }
     }
 
     private sealed class MatchInvitation : TourScenery

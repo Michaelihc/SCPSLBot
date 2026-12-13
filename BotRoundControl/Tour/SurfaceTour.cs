@@ -330,11 +330,7 @@ internal sealed partial class SurfaceTour
         if (participating)
         {
             visitor.Invitation.Clear();
-            if (visitor.Transferring is { isReady: false } connection && visitor.Hub != null
-                && ReferenceEquals(visitor.Hub.connectionToClient, connection)
-                && Mirror.NetworkServer.connections.TryGetValue(connection.connectionId, out var live)
-                && ReferenceEquals(live, connection))
-                Mirror.NetworkServer.SetClientReady(connection);
+            if (visitor.Transferring != null) transfers.Remove(visitor.Transferring);
             EndExploration(visitor);
             visitor.Voice.Close();
             ClearKit(visitor);
