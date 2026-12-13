@@ -7,11 +7,15 @@ namespace SCPSLBot.Warmup;
 
 internal sealed class PracticeRoom : TourScenery
 {
-    private static readonly float[] Columns = { 0, -2.5f, 2.5f, -5, 5 };
+    private static readonly float[] FoxColumns = new float[TourPlace.Foxes] { 0, -2.5f, 2.5f, -5, 5 };
+    private static readonly float[] GuardColumns = new float[TourPlace.Guards] { -1, 1, -3, 3, -5, 5 };
+    private float[] Columns => Guard ? GuardColumns : FoxColumns;
+    internal int Capacity => Columns.Length;
     internal bool Guard { get; }
     internal float Line => Origin.z - 6;
     internal Vector3 Start(int station) => Origin + new Vector3(Columns[station], 1, -9);
-    internal Vector3 Target(int station) => Origin + new Vector3(Columns[station], 1, Guard ? 5 : station % 3 * 2 - 1);
+    internal Vector3 Target(int station) => Origin + (Guard ? new Vector3(0, 1, 5)
+        : new Vector3(Columns[station], 1, station % 3 * 2 - 1));
 
     // Keep the scientists on the open side of the stripe, clear of the return panels.
     internal Vector3 RunnerPoint(float x, float z) => Origin + new Vector3(
@@ -31,7 +35,7 @@ internal sealed class PracticeRoom : TourScenery
     {
         Guard = mode == Activity.Guard;
         // Leave more than a full Fox Hunt radius between the closest walls.
-        int cell = index + (Guard ? TourPlace.Visitors / TourPlace.PoolSize : 0);
+        int cell = index + (Guard ? (TourPlace.Visitors + TourPlace.Foxes - 1) / TourPlace.Foxes : 0);
         Origin = new Vector3(90 + 46 * (cell % 3), 480, 60 + 50 * (cell / 3));
     }
 

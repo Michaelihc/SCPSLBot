@@ -17,15 +17,20 @@ internal sealed partial class SurfaceTour
     private sealed partial class Visitor
     {
         internal Actor? HeldBy;
+        internal float LastDown, PracticeStarted;
     }
 
     private sealed partial class Actor
     {
         internal Attack Attack;
+        internal int Guards;
         internal Visitor? Prey;
         internal float Until;
         internal Grapple? Carry;
     }
+
+    private const float SoloPreview = 8, SharedPreview = 3;
+    private static float FoxHealth(int guards) => 180 + 360 * (guards - 1);
 
     private static string GuardPrompt(Visitor v, Pool pool)
     {
@@ -37,7 +42,12 @@ internal sealed partial class SurfaceTour
             if (InFight(v) && actor.Attack is Attack.Charge or Attack.Rush)
                 return "你已被诅咒  ·  953 正在蓄力，向侧面躲开";
         }
-        if (!InFight(v)) return "跨过红线开始对抗  ·  退回线后可休整";
+        if (!InFight(v))
+        {
+            if (v.PracticeStarted > 0 && Now - v.PracticeStarted >= 45)
+                return "跨过红线继续对抗  ·  准备好离开时输入 .tour done";
+            return v.LastDown > 0 ? "你已重生  ·  跨过红线重新加入对抗" : "跨过红线开始对抗  ·  退回线后可休整";
+        }
         if (actor?.Attack == Attack.Inspect && CopiedGuard(actor)) return "那名警卫是 953  ·  它刚夺走了队友的身份";
         if (HexedTarget(v.Hub)) return "你已被诅咒  ·  视听受扰，扑袭能擒住你";
         return "留意向你靠近的人  ·  倒下后回到起点";
@@ -101,7 +111,9 @@ internal sealed partial class SurfaceTour
         if (actor.Attack == Attack.Inspect)
         {
             var observer = room.Start(actor.Prey!.Place.Station);
-            if (Now < actor.Until) return (room.OnFloor(observer + Vector3.forward * 3.8f), observer, 3.8f);
+            // Keep the full inspection window when nobody else is fighting.
+            if (Now < actor.Until && (nearest == null || actor.Until - Now > SoloPreview - SharedPreview))
+                return (room.OnFloor(observer + Vector3.forward * 3.8f), observer, 3.8f);
             actor.Prey = null;
             actor.Attack = Attack.Approach;
         }
@@ -116,7 +128,7 @@ internal sealed partial class SurfaceTour
                 if (copied)
                 {
                     actor.Attack = Attack.Inspect;
-                    actor.Until = Now + 8;
+                    actor.Until = Now + SoloPreview;
                 }
                 else StopEncounter(actor);
                 return (pos, room.Start(guard.Place.Station), 0);
@@ -171,7 +183,10 @@ internal sealed partial class SurfaceTour
             }
         }
 
-        if (nearest == null)
+        // A busy room may never empty. Resume disguise cycles once both skills recover.
+        if (nearest == null || (actor.Attack == Attack.Claws && actor.StrikeAt == 0 &&
+            fox.FullyRevealed && hunt.Cooldown.IsReady &&
+            modules.TryGetSubroutine<Scp953BewitchAbility>(out var bewitch) && bewitch.Cooldown.IsReady))
         {
             actor.StrikeAt = 0;
             if ((fox.FullyRevealed || WearingGuardIdentity(fox))

@@ -29,9 +29,9 @@ internal sealed partial class SurfaceTour
     private sealed class Pool
     {
         internal readonly PracticeRoom Room;
-        internal readonly List<Visitor> Members = new(TourPlace.PoolSize);
+        internal readonly List<Visitor> Members = new();
         internal readonly List<Actor> Actors = new();
-        internal int ActorLimit => Room.Guard ? 1 : TourPlace.PoolSize;
+        internal int ActorLimit => Room.Guard ? 1 : Room.Capacity;
         internal bool NeedsActor => Actors.Count < ActorLimit;
         internal readonly int Number;
         internal Pool(TourPlace place)
@@ -52,6 +52,7 @@ internal sealed partial class SurfaceTour
         bool create = !pools.TryGetValue(key, out var pool);
         if (create) pools.Add(key, pool = new Pool(v.Place));
         v.Pool = pool!;
+        v.LastDown = v.PracticeStarted = 0;
         pool!.Members.Add(v);
         v.Route.SetStart(pool.Room.Start(v.Place.Station));
         if (create) pool.Room.Open(pool.Number, (player, point) =>
@@ -188,12 +189,14 @@ internal sealed partial class SurfaceTour
         var pool = v.Pool!;
         var p = v.Player;
         bool guard = pool.Room.Guard;
+        if (guard && v.PracticeStarted == 0 && InFight(v)) v.PracticeStarted = Now;
         if (v.HeldBy == null && (v.Down || !pool.Room.Inside(p.Position)))
         {
+            if (guard && v.Down) v.LastDown = Now;
             ResetParticipant(v);
             if (!guard || pool.Actors.Count == 0 || pool.Actors[0].Attack != Attack.Inspect || pool.Actors[0].Prey != v)
             {
-                v.Feedback = "已回到起点";
+                v.Feedback = guard ? "你已重生  ·  跨过红线重新加入对抗" : "已回到起点";
                 v.FeedbackUntil = Now + 2;
             }
         }
@@ -221,13 +224,13 @@ internal sealed partial class SurfaceTour
         }
         if (!guard && p.RoleBase is Scp953Role fox) Refill(v, fox);
         if (!refresh) return;
-        string title = guard ? "警卫  /  对手是 953 假人" : "扮演 953  /  科学家是假人";
+        string title = guard ? "警卫  /  对抗 1 名 953 假人" : "扮演 953  /  科学家是假人";
         string info = guard
             ? GuardPrompt(v, pool)
             : FoxPrompt(v, pool);
         if (Now < v.FeedbackUntil) info = v.Feedback;
         string footer = "假人自动重生  ·  .tour 953 返回展厅  ·  .tour done 完成  ·  .tour retry 重置";
         if (v.Deadline - Now < 45) footer = $"剩余 {Mathf.CeilToInt(v.Deadline - Now)} 秒  ·  " + footer;
-        Show(v, $"{title}  ·  玩家 {pool.Members.Count}/{TourPlace.PoolSize}  ·  击杀 {v.Kills}", info, footer);
+        Show(v, $"{title}  ·  玩家 {pool.Members.Count}/{pool.Room.Capacity}  ·  击杀 {v.Kills}", info, footer);
     }
 }

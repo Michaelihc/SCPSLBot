@@ -132,7 +132,8 @@ internal sealed partial class SurfaceTour
         if (hub.roleManager.CurrentRole is Scp953Role fox)
         {
             var player = Player.Get(hub);
-            player.Health = 180 + 70 * (actor.Pool.Members.Count - 1);
+            actor.Guards = actor.Pool.Members.Count;
+            player.Health = FoxHealth(actor.Guards);
             if (fox.SubroutineModule.TryGetSubroutine<Scp953PolymorphicAbility>(out var forms)
                 && Scp953DisguiseRegistry.TryGetDisguise(RoleTypeId.Scientist, out var scientist))
                 forms.ServerRequestDisguise(scientist, useEssence: false, ClientDisguiseRequestType.DisguiseMenuSelf);
@@ -154,7 +155,9 @@ internal sealed partial class SurfaceTour
         {
             if (room.Guard ? !InFight(member) : !ScaresScientists(member)) continue;
             float d = Vector3.Distance(position, member.Player.Position);
-            if (d >= distance) continue;
+            // Prefer a guard who hasn't fallen yet. At equal priority, take the closest.
+            if (nearest != null && (member.LastDown > nearest.LastDown ||
+                (member.LastDown == nearest.LastDown && d >= distance))) continue;
             nearest = member;
             distance = d;
         }
@@ -164,6 +167,12 @@ internal sealed partial class SurfaceTour
         if (hub.roleManager.CurrentRole is Scp953Role fox)
         {
             var player = Player.Get(hub);
+            if (actor.Guards != pool.Members.Count)
+            {
+                // Late arrivals share the current fight, including damage already dealt.
+                player.Health = Mathf.Max(1, player.Health * FoxHealth(pool.Members.Count) / FoxHealth(actor.Guards));
+                actor.Guards = pool.Members.Count;
+            }
             // The first human form grants its native inventory on Update.
             // Reclaim it before a reveal or death can leave items on the floor.
             if (hub.inventory.UserInventory.Items.Count > 0) player.ClearInventory();

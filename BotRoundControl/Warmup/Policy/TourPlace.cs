@@ -10,13 +10,15 @@ internal enum Activity { Visit, Fox, Guard, Controls }
 internal sealed class TourPlace
 {
     internal const int Visitors = 30;
-    internal const int PoolSize = 5;
+    internal const int Foxes = 5;
+    internal const int Guards = 6;
     internal const int ControlLanes = 4;
     internal int Seat { get; private set; } = -1;
     internal Activity Activity { get; private set; }
     internal int Slot { get; private set; } = -1;
-    internal int Room => Activity == Activity.Controls ? Slot : Slot / PoolSize;
-    internal int Station => Slot % PoolSize;
+    internal static int Capacity(Activity activity) => activity == Activity.Guard ? Guards : Foxes;
+    internal int Room => Activity == Activity.Controls ? Slot : Slot / Capacity(Activity);
+    internal int Station => Slot % Capacity(Activity);
 
     internal bool Reserve(IEnumerable<TourPlace> active, Activity activity)
     {
@@ -36,10 +38,12 @@ internal sealed class TourPlace
         {
             // Earlier rooms may have emptied completely. Reuse a partially
             // filled room first so newcomers still see other players.
-            for (int start = 0; start < limit; start += PoolSize)
+            int size = Capacity(activity);
+            for (int start = 0; start < limit; start += size)
             {
-                if (System.Array.IndexOf(taken, true, start, PoolSize) < 0) continue;
-                int available = System.Array.IndexOf(taken, false, start, PoolSize);
+                int count = System.Math.Min(size, limit - start);
+                if (System.Array.IndexOf(taken, true, start, count) < 0) continue;
+                int available = System.Array.IndexOf(taken, false, start, count);
                 if (available < 0) continue;
                 free = available;
                 break;
