@@ -19,7 +19,7 @@ namespace SCPSLBot.Warmup;
 
 internal sealed partial class SurfaceTour
 {
-    private sealed class Actor
+    private sealed partial class Actor
     {
         internal readonly Pool Pool;
         internal readonly int Index;
@@ -40,6 +40,7 @@ internal sealed partial class SurfaceTour
 
     private void RemoveActor(Actor actor)
     {
+        StopEncounter(actor);
         poolActors.Remove(actor.Hub);
         if (actor.Hub == null) return;
         RetireBody(actor.Hub);
@@ -109,6 +110,7 @@ internal sealed partial class SurfaceTour
             }
             if (!hub.IsAlive() || !pool.Room.Inside(hub.GetPosition()))
             {
+                StopEncounter(actor);
                 actor.SpawnAt = Now + 3;
                 continue;
             }
@@ -168,16 +170,7 @@ internal sealed partial class SurfaceTour
             if (player.HumeShield > 0) player.HumeShield = 0;
             var essence = hub.playerStats.GetModule<EssenceStat>();
             if (essence.CurValue < essence.MaxValue) essence.CurValue = essence.MaxValue;
-            if (nearest != null)
-            {
-                look = nearest.Player.Position;
-                destination = distance > 1.25f ? look : position;
-                speed = fox.FullyRevealed ? 3.6f : 2.8f;
-                if (distance < 3.2f && fox.SubroutineModule.TryGetSubroutine<Scp953BewitchAbility>(out var spell) && spell.CanActivate)
-                    spell.ServerActivateAbility();
-            }
-            if (fox.FullyRevealed && fox.SubroutineModule.TryGetSubroutine<Scp953SlashAbility>(out var slash))
-                Swing(actor, slash, distance);
+            (destination, look, speed) = HuntGuard(actor, fox, position, nearest, distance);
         }
         else
         {

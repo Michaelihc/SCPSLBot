@@ -99,6 +99,7 @@ internal sealed partial class SurfaceTour
         PlayerEvents.Spawning += Spawning;
         PlayerEvents.Hurting += Hurting;
         PlayerEvents.Hurt += Hurt;
+        PlayerEvents.UpdatingEffect += GuardEffect;
         PlayerEvents.Dying += Dying;
         PlayerEvents.UsedItem += UsedItem;
         PlayerEvents.DroppingItem += DroppingItem;
@@ -121,6 +122,7 @@ internal sealed partial class SurfaceTour
         PlayerEvents.Spawning -= Spawning;
         PlayerEvents.Hurting -= Hurting;
         PlayerEvents.Hurt -= Hurt;
+        PlayerEvents.UpdatingEffect -= GuardEffect;
         PlayerEvents.Dying -= Dying;
         PlayerEvents.UsedItem -= UsedItem;
         PlayerEvents.DroppingItem -= DroppingItem;

@@ -66,6 +66,8 @@ internal sealed partial class SurfaceTour
     private void LeavePool(Visitor v)
     {
         if (v.Pool is not { } pool) return;
+        foreach (var actor in pool.Actors)
+            if (actor.Prey == v) StopEncounter(actor);
         v.Pool = null;
         if (v.Hub != null && !v.Player.IsDestroyed && v.Player.Role == RoleTypeId.FacilityGuard)
         {
@@ -108,6 +110,14 @@ internal sealed partial class SurfaceTour
     private static bool InFight(Visitor v) => v.Step == Lesson.Defend && !v.Down && v.Valid
         && v.Player.Role == RoleTypeId.FacilityGuard && v.Pool is { } pool
         && pool.Room.Inside(v.Player.Position) && v.Player.Position.z >= pool.Room.Line;
+
+    // Native area effects can reach through the line, even when damage is disabled.
+    private void GuardEffect(PlayerEffectUpdatingEventArgs ev)
+    {
+        if (ev.Intensity > 0 && ev.Effect is Hexed or Flashed or Concussed
+            && group.TryGetValue(ev.Player.ReferenceHub, out var v) && v.Step == Lesson.Defend && !InFight(v))
+            ev.IsAllowed = false;
+    }
 
     private bool AllowPoolHit(ReferenceHub attacker, ReferenceHub target, DamageHandlerBase damage)
     {
@@ -177,7 +187,7 @@ internal sealed partial class SurfaceTour
         var pool = v.Pool!;
         var p = v.Player;
         bool guard = pool.Room.Guard;
-        if (v.Down || !pool.Room.Inside(p.Position))
+        if (v.HeldBy == null && (v.Down || !pool.Room.Inside(p.Position)))
         {
             ResetParticipant(v);
             v.Feedback = "已回到起点";
@@ -185,7 +195,7 @@ internal sealed partial class SurfaceTour
         }
         if (v.ReturnRequested || v.FinishRequested)
         {
-            if (Grapple.TryGetDraggedInstance(v.Hub, out _))
+            if (v.HeldBy != null || Grapple.TryGetDraggedInstance(v.Hub, out _))
             {
                 Show(v, "训练场", "擒抱结束后即可离开");
                 return;
@@ -209,7 +219,7 @@ internal sealed partial class SurfaceTour
         if (!refresh) return;
         string title = guard ? "警卫  /  对手是 953 假人" : "扮演 953  /  科学家是假人";
         string info = guard
-            ? InFight(v) ? "红线后可休整  ·  倒下后回到起点" : "跨过红线开始对抗  ·  线后双方无法造成伤害"
+            ? GuardPrompt(v, pool)
             : FoxPrompt(v, pool);
         if (Now < v.FeedbackUntil) info = v.Feedback;
         string footer = "假人自动重生  ·  .tour 953 返回展厅  ·  .tour done 完成  ·  .tour retry 重置";

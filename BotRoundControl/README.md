@@ -37,8 +37,7 @@ Use the default game bindings shown in the prompts or your rebound equivalents.
   are shared training dummies. They roam together, scatter from nearby SCPs and
   return three seconds after defeat. Human disguises let you approach. The HUD
   shows how many are within your Bewitch range while disguised, then how many
-  are Hexed in the room. A second player in Fox Hunt can grapple a scientist
-  you Hexed. You can keep experimenting without a kill quota.
+  are Hexed in the room. This is free play with no kill quota.
 - **Red** puts you on a guard team against an SCP-953 dummy that approaches in disguise,
   uses Bewitch and attacks. Cross the red line to engage. Neither side can deal damage
   across it. A knockout returns you to the start. The dummy has reduced health and

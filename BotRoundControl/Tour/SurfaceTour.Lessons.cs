@@ -68,7 +68,7 @@ internal sealed partial class SurfaceTour
     }
 
     private static bool CanRetry(Visitor v) => v.Step is not (Lesson.Arriving or Lesson.Preparing or Lesson.Drag or Lesson.Steal or Lesson.Finish)
-        && Now - v.Since > 2 && !Scp953GrapplePhysicsSimulator.TryGetDraggedInstance(v.Hub, out _);
+        && v.HeldBy == null && Now - v.Since > 2 && !Scp953GrapplePhysicsSimulator.TryGetDraggedInstance(v.Hub, out _);
 
     private void Observe(Visitor v, bool refresh)
     {
@@ -85,7 +85,7 @@ internal sealed partial class SurfaceTour
             v.Retry = false;
             if (v.Step == Lesson.Surface) ReturnToSurface(v);
             else if (v.Step == Lesson.Gallery) Seat(v);
-            else if (InPool(v)) ResetParticipant(v);
+            else if (InPool(v) && CanRetry(v)) ResetParticipant(v);
             else if (CanRetry(v)) ResetTrial(v, "已返回起点", "");
         }
         switch (v.Step)
