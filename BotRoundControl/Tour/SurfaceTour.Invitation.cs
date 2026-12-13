@@ -17,7 +17,7 @@ internal sealed partial class SurfaceTour
 
     private bool CanInvite(Visitor v)
     {
-        if (!CanTransfer || v.Redirected || !v.Valid || !v.Player.IsAlive || Now >= v.Deadline
+        if (!CanTransfer || v.Joining || !v.Valid || !v.Player.IsAlive || Now >= v.Deadline
             || v.Down || v.HeldBy != null || v.Retry || v.ReturnRequested || v.FinishRequested
             || !v.Player.Connection.isReady || Scp953GrapplePhysicsSimulator.TryGetDraggedInstance(v.Hub, out _))
             return false;
@@ -39,11 +39,24 @@ internal sealed partial class SurfaceTour
     {
         if (!ReferenceEquals(player, v.Player) || !group.TryGetValue(v.Hub, out var current)
             || !ReferenceEquals(v, current) || !Active || !CanInvite(v) || !v.Invitation.InPlace(player)) return;
-        v.Redirected = true;
+        v.Joining = true;
+        v.ConnectAt = Now + 0.45f;
         v.Deadline = Now + 5;
         if (!v.PracticeOnly && InPool(v)) Remember(v);
-        player.RedirectToServer(betaPort);
-        Logger.Info($"[SurfaceTour] Player {player.PlayerId} requested SR1 via UDP {betaPort}.");
+        player.CurrentItem = null;
+        hints.Remove(player, Tag);
+    }
+
+    // Close the private interaction outside its search callback. Let the client
+    // retire the canvas and first-person viewmodel before unloading the scene.
+    private void Connect(Visitor v)
+    {
+        v.Invitation.Clear();
+        if (Now >= v.Deadline) { Release(v, true); return; }
+        if (v.ConnectAt == 0 || Now < v.ConnectAt || !v.Player.Connection.isReady) return;
+        v.ConnectAt = 0;
+        v.Player.RedirectToServer(betaPort);
+        Logger.Info($"[SurfaceTour] Player {v.Player.PlayerId} requested SR1 via UDP {betaPort}.");
     }
 
     private sealed class MatchInvitation : TourScenery

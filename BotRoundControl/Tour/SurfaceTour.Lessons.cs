@@ -25,7 +25,8 @@ internal sealed partial class SurfaceTour
         internal (Activity activity, Vector3 point)? Selection;
         internal readonly SurfaceNavigation Navigation = new();
         internal bool StatueWarning;
-        internal bool Redirected;
+        internal bool Joining;
+        internal float ConnectAt;
         internal readonly MatchInvitation Invitation = new();
         internal string Feedback = "";
         internal float FeedbackUntil;
@@ -75,13 +76,7 @@ internal sealed partial class SurfaceTour
     private void Observe(Visitor v, bool refresh)
     {
         var player = v.Player;
-        if (v.Redirected)
-        {
-            v.Invitation.Clear();
-            if (Now >= v.Deadline) Release(v, true);
-            else if (refresh) Show(v, "SR1", "正在连接真人对局…", "");
-            return;
-        }
+        if (v.Joining) { Connect(v); return; }
         if (v.Step != Lesson.Finish && Now >= v.Deadline)
         {
             Release(v, true);

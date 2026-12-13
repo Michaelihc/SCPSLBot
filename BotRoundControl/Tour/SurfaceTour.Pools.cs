@@ -69,7 +69,7 @@ internal sealed partial class SurfaceTour
         Visitor? ParticipantAt(Player player, Vector3 point) =>
             Active && group.TryGetValue(player.ReferenceHub, out var visitor) && visitor.Valid
             && ReferenceEquals(player, visitor.Player) && ReferenceEquals(visitor.Pool, pool)
-            && InPool(visitor) && !visitor.Redirected && Vector3.Distance(player.Position, point) <= 3 ? visitor : null;
+            && InPool(visitor) && !visitor.Joining && Vector3.Distance(player.Position, point) <= 3 ? visitor : null;
     }
 
     private static void TakeSupply(Visitor v, ItemType type, string name)
