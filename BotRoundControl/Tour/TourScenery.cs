@@ -1,7 +1,9 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using DuelArena;
+using Mirror;
 using LabApi.Features.Wrappers;
 using UnityEngine;
 
@@ -10,6 +12,21 @@ namespace SCPSLBot.Warmup;
 // A set of native toys with one lifetime and a common origin.
 internal class TourScenery
 {
+    // ForceHidden keeps the toy out of initial and late-join spawns. Mirror's
+    // internal observer method sends the spawn, updates and destroy to one viewer.
+    private static readonly MethodInfo? AddObserver = typeof(NetworkIdentity).GetMethod("AddObserver",
+        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
+        new[] { typeof(NetworkConnectionToClient) }, null);
+
+    internal static void SpawnPrivate(AdminToy toy, NetworkConnectionToClient connection)
+    {
+        if (AddObserver == null) throw new MissingMethodException("Mirror AddObserver");
+        var identity = toy.Base.netIdentity;
+        identity.visible = Visibility.ForceHidden;
+        toy.Spawn();
+        AddObserver.Invoke(identity, new object[] { connection });
+    }
+
     protected static readonly Color Slate = new Color32(54, 72, 93, 255);
     protected static readonly Color Steel = new Color32(28, 40, 56, 255);
     protected static readonly Color Teal = new Color32(63, 232, 214, 255);
@@ -64,7 +81,8 @@ internal class TourScenery
         label.Spawn();
     }
 
-    protected InteractableToy Button(Vector3 local, Vector3 size, float seconds, Action<Player> use)
+    protected InteractableToy Button(Vector3 local, Vector3 size, float seconds, Action<Player> use,
+        NetworkConnectionToClient? viewer = null)
     {
         var toy = InteractableToy.Get(ToyFactory.Create<AdminToys.InvisibleInteractableToy>(
             Origin + local, Quaternion.identity, size));
@@ -74,7 +92,8 @@ internal class TourScenery
         toy.IsStatic = true;
         controls.Add((toy, use));
         toy.OnSearched += use;
-        toy.Spawn();
+        if (viewer == null) toy.Spawn();
+        else SpawnPrivate(toy, viewer);
         return toy;
     }
 

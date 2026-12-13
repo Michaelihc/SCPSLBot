@@ -77,13 +77,18 @@ Use the default game bindings shown in the prompts or your rebound equivalents.
   returns you to ordinary Surface warmup.
 
 **Optional SR1 transfer.** Leave `tour_beta_reconnect_port: 0` until SR1 accepts
-15.0 clients and its route is verified. To offer direct entry after practice, set
+15.0 clients and its route is verified. To offer direct entry from practice, set
 the UDP routing port for SR1. As with ServerTransfer, the client reconnects on
 the **original join address**. Every advertised entry address must route that port to
 the intended live server. Verify the route and available capacity before enabling it.
 Use a distinct port from the bot server's own game port. The tour does not reserve
-a slot or check the remote population. Hold E on green to join SR1 or on white to
-return to bot combat immediately. Letting the timer expire also returns you to bots.
+a slot or check the remote population.
+
+After 12 seconds in a group room, pause near spawn behind the stripe facing the
+practice floor. A personal DisplayKit invitation also appears at the end of the
+guided lane. Hold E for 1.3 seconds while the invitation is visible to join SR1
+directly. Release early to cancel. Ignoring the invitation leaves group practice
+running. The white panel or `.tour done` returns you to local bot combat.
 
 Up to 30 visitors share Surface and the gallery. Gold opens rooms of five and Red
 opens rooms of six, so all 30 can choose the same side. The four individual teaching

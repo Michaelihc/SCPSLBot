@@ -25,7 +25,8 @@ internal sealed partial class SurfaceTour
         internal (Activity activity, Vector3 point)? Selection;
         internal readonly SurfaceNavigation Navigation = new();
         internal bool StatueWarning;
-        internal bool Offered, Redirected;
+        internal bool Redirected;
+        internal readonly MatchInvitation Invitation = new();
         internal string Feedback = "";
         internal float FeedbackUntil;
     }
@@ -74,7 +75,13 @@ internal sealed partial class SurfaceTour
     private void Observe(Visitor v, bool refresh)
     {
         var player = v.Player;
-        var route = v.Route;
+        if (v.Redirected)
+        {
+            v.Invitation.Clear();
+            if (Now >= v.Deadline) Release(v, true);
+            else if (refresh) Show(v, "SR1", "正在连接真人对局…", "");
+            return;
+        }
         if (v.Step != Lesson.Finish && Now >= v.Deadline)
         {
             Release(v, true);
@@ -111,19 +118,7 @@ internal sealed partial class SurfaceTour
                 ObservePool(v, refresh);
                 return;
             case Lesson.Finish:
-                if (!v.Offered)
-                {
-                    v.Offered = true;
-                    if (!v.PracticeOnly) Remember(v);
-                    v.Deadline = v.VoiceEnds + 1;
-                    if (betaPort != 0 && betaPort != Server.Port)
-                    {
-                        player.CurrentItem = null;
-                        FaceStart(v);
-                        route.OfferTransfer((p, join) => ChooseDestination(v, p, join));
-                        v.Deadline += 10;
-                    }
-                }
+                UpdateInvitation(v);
                 if (Now < v.Deadline) break;
                 Release(v, true);
                 player.SendBroadcast(v.PracticeOnly ? "SCP-953 练习完成  ·  已返回人机战斗" : "15.0 导览完成  ·  已返回人机战斗  ·  输入 .tour 重温", 5);
@@ -138,33 +133,13 @@ internal sealed partial class SurfaceTour
         if (refresh && v.Step != Lesson.Preparing && Owns(v.Hub)) Guide(v);
     }
 
-    private void ChooseDestination(Visitor v, Player player, bool join)
-    {
-        if (!ReferenceEquals(player, v.Player) || !group.TryGetValue(v.Hub, out var current) || !ReferenceEquals(v, current)
-            || !Active || v.Step != Lesson.Finish || v.Redirected || Now >= v.Deadline
-            || !v.Valid || !player.IsAlive || !player.Connection.isReady || betaPort == 0 || betaPort == Server.Port) return;
-        if (!join)
-        {
-            // Release on the next tick, outside the button callback.
-            v.Deadline = Now;
-            return;
-        }
-        v.Redirected = true;
-        v.Deadline = Now + 5;
-        player.RedirectToServer(betaPort);
-        Logger.Info($"[SurfaceTour] Player {player.PlayerId} requested SR1 via UDP {betaPort}.");
-    }
-
     private void Guide(Visitor v)
     {
         Player p = v.Player;
         if (v.Step == Lesson.Finish)
         {
-            string action = v.Redirected ? "正在连接 SR1…" :
-                v.Route.HasTransfer ? "对准按钮按住 E  ·  低头选择 SR1" :
-                v.Pool != null ? "下次可以从展厅选择另一种身份。" : "下一局，试试怎么混进人群吧。";
-            Show(v, v.Pool != null ? "训练完成" : "操作练习完成", action,
-                v.Redirected ? "" : $"{Mathf.CeilToInt(v.Deadline - Now)} 秒后自动返回本服人机战斗");
+            Show(v, "操作练习完成", "下一局，试试怎么混进人群吧。",
+                $"{Mathf.CeilToInt(v.Deadline - Now)} 秒后自动返回本服人机战斗");
             return;
         }
         var fox = p.RoleBase as Scp953Role;

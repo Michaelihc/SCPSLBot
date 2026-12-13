@@ -329,6 +329,7 @@ internal sealed partial class SurfaceTour
         bool participating = group.Remove(visitor.Hub);
         if (participating)
         {
+            visitor.Invitation.Clear();
             EndExploration(visitor);
             visitor.Voice.Close();
             ClearKit(visitor);

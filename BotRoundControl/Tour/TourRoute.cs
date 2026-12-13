@@ -10,8 +10,6 @@ namespace SCPSLBot.Warmup;
 
 internal sealed class TourRoute : TourScenery
 {
-    private InteractableToy? transfer;
-    public bool HasTransfer => transfer is { IsDestroyed: false };
     private readonly NativeDoorTeleportService doors = new();
     public Vector3 Entrance { get; private set; }
 
@@ -64,24 +62,6 @@ internal sealed class TourRoute : TourScenery
         Block(new(0, 2, 14.48f), new(0.6f, 0.6f, 0.1f), Gold, false, 45);
 
         Sign(new(0, 4.1f, 14.52f), 0.55f, $"<color=#80F5E5>953    /    0{lane + 1}</color>");
-    }
-
-    public void OfferTransfer(Action<Player, bool> choose)
-    {
-        // Keep the local choice at eye level. A transfer requires looking
-        // down and holding interact on the separate green control.
-        var center = new Vector3(0, 1.42f, -8.45f);
-        Light(center + new Vector3(0, 0.55f, -1.65f), 10, 3.5f);
-        Block(center, new(1.55f, 1.36f, 0.10f), Steel, false);
-        Choice(center + Vector3.up * 0.32f, Color.white, "本服  ·  人机战斗", false);
-        transfer = Choice(center - Vector3.up * 0.32f, new Color32(40, 208, 132, 255), "SR1  ·  加入实战", true);
-
-        InteractableToy Choice(Vector3 point, Color color, string label, bool join)
-        {
-            Block(point + Vector3.back * 0.08f, new(1.4f, 0.52f, 0.07f), color, false);
-            Sign(point + Vector3.back * 0.13f, 0.23f, $"<color=#12242E>{label}</color>");
-            return Button(point + Vector3.back * 0.16f, new(1.4f, 0.52f, 0.1f), 1.2f, p => choose(p, join));
-        }
     }
 
     private Vector3 Resolve(string tag)

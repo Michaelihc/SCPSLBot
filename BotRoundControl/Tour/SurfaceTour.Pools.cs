@@ -52,7 +52,7 @@ internal sealed partial class SurfaceTour
         bool create = !pools.TryGetValue(key, out var pool);
         if (create) pools.Add(key, pool = new Pool(v.Place));
         v.Pool = pool!;
-        v.LastDown = v.PracticeStarted = 0;
+        v.LastDown = 0;
         pool!.Members.Add(v);
         v.Route.SetStart(pool.Room.Start(v.Place.Station));
         if (!create) return;
@@ -69,7 +69,7 @@ internal sealed partial class SurfaceTour
         Visitor? ParticipantAt(Player player, Vector3 point) =>
             Active && group.TryGetValue(player.ReferenceHub, out var visitor) && visitor.Valid
             && ReferenceEquals(player, visitor.Player) && ReferenceEquals(visitor.Pool, pool)
-            && InPool(visitor) && Vector3.Distance(player.Position, point) <= 3 ? visitor : null;
+            && InPool(visitor) && !visitor.Redirected && Vector3.Distance(player.Position, point) <= 3 ? visitor : null;
     }
 
     private static void TakeSupply(Visitor v, ItemType type, string name)
@@ -190,6 +190,7 @@ internal sealed partial class SurfaceTour
 
     private void ResetParticipant(Visitor v)
     {
+        v.Invitation.Clear();
         v.Down = false;
         var p = v.Player;
         if (v.Place.Activity == Activity.Guard)
@@ -229,7 +230,6 @@ internal sealed partial class SurfaceTour
         var pool = v.Pool!;
         var p = v.Player;
         bool guard = pool.Room.Guard;
-        if (guard && v.PracticeStarted == 0 && InFight(v)) v.PracticeStarted = Now;
         if (v.HeldBy == null && (v.Down || !pool.Room.Inside(p.Position)))
         {
             if (guard && v.Down) v.LastDown = Now;
@@ -242,6 +242,7 @@ internal sealed partial class SurfaceTour
         }
         if (v.ReturnRequested || v.FinishRequested)
         {
+            v.Invitation.Clear();
             if (v.HeldBy != null || Grapple.TryGetDraggedInstance(v.Hub, out _))
             {
                 Show(v, "训练场", "擒抱结束后即可离开");
@@ -249,10 +250,9 @@ internal sealed partial class SurfaceTour
             }
             if (v.FinishRequested)
             {
-                FaceStart(v);
-                Enter(v, Lesson.Finish, "");
-                v.Voice.Close();
-                v.VoiceEnds = Now + 4;
+                if (!v.PracticeOnly) Remember(v);
+                Release(v, true);
+                p.SendBroadcast("训练完成  ·  已返回人机战斗", 5);
                 return;
             }
             v.ReturnRequested = false;
@@ -263,6 +263,7 @@ internal sealed partial class SurfaceTour
             return;
         }
         if (!guard && p.RoleBase is Scp953Role fox) Refill(v, fox);
+        UpdateInvitation(v);
         if (!refresh) return;
         string title = guard ? "警卫  /  对抗 1 名 953 假人" : "扮演 953  /  科学家是假人";
         string info = guard
@@ -270,7 +271,8 @@ internal sealed partial class SurfaceTour
             : FoxPrompt(v, pool);
         if (Now < v.FeedbackUntil) info = v.Feedback;
         string footer = (guard ? "起点后方补给台" : "起点后方道具台") +
-            "  ·  起点两侧按住 E 离场  ·  .tour 953 展厅  ·  .tour done 完成  ·  .tour retry 重置";
+            "  ·  两侧返回展厅或人机战斗  ·  .tour retry 重置";
+        if (CanTransfer && !v.Invitation.Visible && Now - v.Since >= InviteAfter) footer += "  ·  回到起点面向场内可加入 SR1";
         if (v.Deadline - Now < 45) footer = $"剩余 {Mathf.CeilToInt(v.Deadline - Now)} 秒  ·  " + footer;
         Show(v, $"{title}  ·  玩家 {pool.Members.Count}/{pool.Room.Capacity}  ·  击杀 {v.Kills}", info, footer);
     }

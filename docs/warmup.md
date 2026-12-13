@@ -55,7 +55,9 @@ listener, both players can enter `.tour pair` in the gallery. Use `.tour 953` to
 reach the gallery or switch groups, `.tour done` to finish group practice, `.tour retry`
 to reset, `.tour skip` for regular bot combat and `.tour` to replay. The panels on
 either side of spawn also let you switch groups or finish. When the SR1 route is
-enabled, hold E on the green button to transfer. Staying local is the default.
+enabled, pause near spawn facing the practice floor after the first 12 seconds
+or finish the guided lane. Hold E on the invitation to join a real match.
+Release early to cancel or keep practising to stay on the bot server.
 
 **Arenas and population.** Arena occupancy drives the managed bot population:
 

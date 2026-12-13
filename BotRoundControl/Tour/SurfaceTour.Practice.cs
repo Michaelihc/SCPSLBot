@@ -168,7 +168,7 @@ internal sealed partial class SurfaceTour
             essence.CurValue = essence.MaxValue;
     }
 
-    private static void Practice(Visitor v, Scp953Role fox)
+    private void Practice(Visitor v, Scp953Role fox)
     {
         if (!v.Route.Inside(v.Player.Position)) { FaceStart(v); return; }
         Refill(v, fox);
@@ -279,7 +279,7 @@ internal sealed partial class SurfaceTour
             ResetTrial(v, "重新进入狐狩，诅咒警卫", "expired");
     }
 
-    private static void ObserveDrag(Visitor v, Scp953Role fox)
+    private void ObserveDrag(Visitor v, Scp953Role fox)
     {
         // While the victim is held, the server simulator keeps the victim's FPC
         // at the attacker's position. Require both to cross the stripe alive.
@@ -307,6 +307,13 @@ internal sealed partial class SurfaceTour
             { ResetTrial(v, "拖过橙线后，及时按左键击杀", ""); return; }
             ClearTarget(v);
             Enter(v, Lesson.Finish);
+            if (!v.PracticeOnly) Remember(v);
+            v.Deadline = v.VoiceEnds + 1;
+            if (CanTransfer)
+            {
+                FaceStart(v);
+                v.Deadline += 10;
+            }
             return;
         }
         if (!stolen) { ResetTrial(v, "拖过橙线后，按右键夺取身份", "wrong"); return; }

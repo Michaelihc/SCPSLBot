@@ -17,7 +17,7 @@ namespace SCPSLBot
         [Description("Offer the narrated 15.0 Surface and SCP-953 tour on first join during Standard warmup.")]
         public bool EnableSurfaceTour { get; set; } = true;
 
-        [Description("Offer SR1 after the tour. Only set a verified 15.0 routing port on the original join address. 0 keeps everyone on the bot server.")]
+        [Description("Offer SR1 at the practice spawn and after guided practice. Only set a verified 15.0 routing port on the original join address. 0 keeps everyone on the bot server.")]
         public ushort TourBetaReconnectPort { get; set; }
 
         public DuelArena.DuelConfig Duel { get; set; } = new();

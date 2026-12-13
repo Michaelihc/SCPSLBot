@@ -14,6 +14,8 @@ internal sealed partial class PracticeRoom : TourScenery
     internal int Capacity => Columns.Length;
     internal bool Guard { get; }
     internal float Line => Origin.z - 6;
+    internal bool AtRest(Vector3 point) =>
+        Mathf.Abs(point.x - Origin.x) < 5.6f && point.z < Line - 0.5f && Inside(point);
     internal Vector3 Start(int station) => Origin + new Vector3(Columns[station], 1, -9);
     internal Vector3 Target(int station) => Origin + (Guard ? new Vector3(0, 1, 5)
         : new Vector3(Columns[station], 1, station % 3 * 2 - 1));
@@ -60,7 +62,7 @@ internal sealed partial class PracticeRoom : TourScenery
             Light(panel + new Vector3(0, 0.7f, -1.65f), 32, 3.4f);
             Block(panel, new(2.1f, 2.5f, 0.36f), Steel);
             ExitButton(panel + Vector3.up * 0.4f, Teal, "返回展厅", false);
-            ExitButton(panel - Vector3.up * 0.4f, Color.white, "完成训练", true);
+            ExitButton(panel - Vector3.up * 0.4f, Color.white, "人机战斗", true);
         }
         Block(new(0, 0.015f, -6), new(17.7f, 0.02f, 0.32f), accent, false);
         for (int i = 0; i < Columns.Length; i++)

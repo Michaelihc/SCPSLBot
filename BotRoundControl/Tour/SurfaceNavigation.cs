@@ -1,7 +1,6 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using DisplayKit.Elements;
 using DuelArena;
 using LabApi.Features.Wrappers;
@@ -13,12 +12,6 @@ namespace SCPSLBot.Warmup;
 
 internal sealed class SurfaceNavigation
 {
-    // ForceHidden keeps the toy out of initial and late-join spawns. Mirror's
-    // internal observer method sends the spawn, updates and destroy to one viewer.
-    private static readonly MethodInfo? AddObserver = typeof(NetworkIdentity).GetMethod("AddObserver",
-        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
-        new[] { typeof(NetworkConnectionToClient) }, null);
-
     private DisplayCanvas? canvas;
     private SurfaceMap? map;
     private bool constructed, mapFailed, markerFailed;
@@ -90,17 +83,13 @@ internal sealed class SurfaceNavigation
 
     private void Add(NetworkConnectionToClient viewer, Vector3 point, string name, bool pad = false)
     {
-        if (AddObserver == null) throw new MissingMethodException("Mirror AddObserver");
         var toy = TextToy.Get(ToyFactory.Create<AdminToys.TextToy>(point, Quaternion.identity, Vector3.one));
         markers.Add((point, toy));
         toy.DisplaySize = new Vector2(160, 48);
         string color = pad ? "#FFCA62" : "#8EF4ED";
         toy.TextFormat = $"<align=center><color={color}><b><size=10>{name}</size>\n<size=13>▼</size></b></color></align>";
         toy.MovementSmoothing = 0;
-        var identity = toy.Base.netIdentity;
-        identity.visible = Visibility.ForceHidden;
-        toy.Spawn();
-        AddObserver.Invoke(identity, new object[] { viewer });
+        TourScenery.SpawnPrivate(toy, viewer);
     }
 
     private void ClearMarkers()

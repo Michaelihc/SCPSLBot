@@ -17,7 +17,7 @@ internal sealed partial class SurfaceTour
     private sealed partial class Visitor
     {
         internal Actor? HeldBy;
-        internal float LastDown, PracticeStarted;
+        internal float LastDown;
     }
 
     private sealed partial class Actor
@@ -44,8 +44,6 @@ internal sealed partial class SurfaceTour
         }
         if (!InFight(v))
         {
-            if (v.PracticeStarted > 0 && Now - v.PracticeStarted >= 45)
-                return "跨过红线继续对抗  ·  准备好离开时输入 .tour done";
             return v.LastDown > 0 ? "你已重生  ·  跨过红线重新加入对抗" : "跨过红线开始对抗  ·  退回线后可休整";
         }
         if (actor?.Attack == Attack.Inspect && CopiedGuard(actor)) return "那名警卫是 953  ·  它刚夺走了队友的身份";
