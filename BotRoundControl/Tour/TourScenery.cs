@@ -54,9 +54,9 @@ internal class TourScenery
         light.Spawn();
     }
 
-    protected void Sign(Vector3 local, float scale, string text)
+    protected void Sign(Vector3 local, float scale, string text, float yaw = 0)
     {
-        var label = TextToy.Get(ToyFactory.Create<AdminToys.TextToy>(Origin + local, Quaternion.identity, Vector3.one * scale));
+        var label = TextToy.Get(ToyFactory.Create<AdminToys.TextToy>(Origin + local, Quaternion.Euler(0, yaw, 0), Vector3.one * scale));
         toys.Add(label);
         label.DisplaySize = new Vector2(160, 36);
         label.TextFormat = $"<align=center><size=10><b>{text}</b></size></align>";
@@ -78,7 +78,7 @@ internal class TourScenery
         return toy;
     }
 
-    public void Clear()
+    public virtual void Clear()
     {
         foreach (var (toy, use) in controls)
             if (!toy.IsDestroyed) toy.OnSearched -= use;

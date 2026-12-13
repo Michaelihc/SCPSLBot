@@ -162,7 +162,8 @@ internal sealed partial class SurfaceTour
 
     private static void Refill(Visitor v, Scp953Role fox)
     {
-        if (fox.FullyDisguised && v.KitSerial == 0 && v.Player.Items.Any()) v.Player.ClearInventory();
+        if (v.Step != Lesson.Sandbox && fox.FullyDisguised && v.KitSerial == 0 && v.Player.Items.Any())
+            v.Player.ClearInventory();
         if (v.Hub.playerStats.TryGetModule<EssenceStat>(out var essence) && (fox.FullyDisguised || essence.CurValue < 50))
             essence.CurValue = essence.MaxValue;
     }

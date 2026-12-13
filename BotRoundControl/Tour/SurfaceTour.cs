@@ -103,6 +103,7 @@ internal sealed partial class SurfaceTour
         PlayerEvents.Dying += Dying;
         PlayerEvents.UsedItem += UsedItem;
         PlayerEvents.DroppingItem += DroppingItem;
+        InventorySystem.InventoryExtensions.OnInventoryDropped += ReclaimSupplies;
         PlayerEvents.PickingUpItem += PickingUp;
         PlayerEvents.PickingUpArmor += PickingUpArmor;
         PlayerEvents.Escaping += Escaping;
@@ -126,6 +127,7 @@ internal sealed partial class SurfaceTour
         PlayerEvents.Dying -= Dying;
         PlayerEvents.UsedItem -= UsedItem;
         PlayerEvents.DroppingItem -= DroppingItem;
+        InventorySystem.InventoryExtensions.OnInventoryDropped -= ReclaimSupplies;
         PlayerEvents.PickingUpItem -= PickingUp;
         PlayerEvents.PickingUpArmor -= PickingUpArmor;
         PlayerEvents.Escaping -= Escaping;

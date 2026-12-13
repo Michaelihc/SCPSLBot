@@ -55,13 +55,47 @@ internal sealed partial class SurfaceTour
         v.LastDown = v.PracticeStarted = 0;
         pool!.Members.Add(v);
         v.Route.SetStart(pool.Room.Start(v.Place.Station));
-        if (create) pool.Room.Open(pool.Number, (player, point) =>
+        if (!create) return;
+        pool.Room.Open(pool.Number, (player, point) =>
         {
-            if (Active && group.TryGetValue(player.ReferenceHub, out var visitor) && visitor.Valid
-                && ReferenceEquals(player, visitor.Player) && ReferenceEquals(visitor.Pool, pool)
-                && InPool(visitor) && Vector3.Distance(player.Position, point) <= 3)
-                visitor.ReturnRequested = true;
+            if (ParticipantAt(player, point) is { } visitor) visitor.ReturnRequested = true;
+        }, (player, point, type, name) =>
+        {
+            if (ParticipantAt(player, point) is { } visitor) TakeSupply(visitor, type, name);
         });
+
+        Visitor? ParticipantAt(Player player, Vector3 point) =>
+            Active && group.TryGetValue(player.ReferenceHub, out var visitor) && visitor.Valid
+            && ReferenceEquals(player, visitor.Player) && ReferenceEquals(visitor.Pool, pool)
+            && InPool(visitor) && Vector3.Distance(player.Position, point) <= 3 ? visitor : null;
+    }
+
+    private static void TakeSupply(Visitor v, ItemType type, string name)
+    {
+        if (v.Down || v.HeldBy != null || v.ReturnRequested || v.FinishRequested || Now >= v.Deadline) return;
+        var player = v.Player;
+        if (v.Step == Lesson.Defend && player.Role != RoleTypeId.FacilityGuard) return;
+        if (v.Step == Lesson.Sandbox && (player.RoleBase is not Scp953Role { FullyDisguised: true } fox
+            || !fox.TargetDisguiseSafe.InventoryEnabled || !Scp953Utils.ValidateItemTypeForPickup(type)))
+        {
+            v.Feedback = "按 Z 选择人类伪装，即可取用道具";
+            v.FeedbackUntil = Now + 3;
+            return;
+        }
+        if (player.CurrentItem?.Base is InventorySystem.Items.Usables.UsableItem { IsUsing: true }) return;
+        var item = player.Items.FirstOrDefault(existing => existing.Type == type) ?? player.AddItem(type);
+        if (item != null) player.CurrentItem = item;
+        v.Feedback = item == null ? "背包已满" : v.Step == Lesson.Sandbox
+            ? $"{name}  ·  模仿使用，不消耗物品和弹药" : $"{name} 已放入背包  ·  用完可以再来取";
+        v.FeedbackUntil = Now + 2;
+    }
+
+    // Revealing drops a disguise's inventory without the manual drop event.
+    // This callback runs before native pickup creation, while the fox still owns the kit.
+    private void ReclaimSupplies(ReferenceHub hub)
+    {
+        if (group.TryGetValue(hub, out var v) && v.Pool != null && !v.Player.IsDestroyed)
+            v.Player.ClearInventory();
     }
 
     private void LeavePool(Visitor v)
@@ -97,7 +131,11 @@ internal sealed partial class SurfaceTour
     {
         foreach (var pool in pools.Values.ToArray())
         {
-            try { UpdateActors(pool); }
+            try
+            {
+                pool.Room.MaintainDisplays();
+                UpdateActors(pool);
+            }
             catch (Exception ex) { ClosePool(pool, ex); }
         }
     }
@@ -229,7 +267,8 @@ internal sealed partial class SurfaceTour
             ? GuardPrompt(v, pool)
             : FoxPrompt(v, pool);
         if (Now < v.FeedbackUntil) info = v.Feedback;
-        string footer = "假人自动重生  ·  .tour 953 返回展厅  ·  .tour done 完成  ·  .tour retry 重置";
+        string footer = (guard ? "起点后方有补给台" : "起点后方有道具台") +
+            "  ·  .tour 953 返回展厅  ·  .tour done 完成  ·  .tour retry 重置";
         if (v.Deadline - Now < 45) footer = $"剩余 {Mathf.CeilToInt(v.Deadline - Now)} 秒  ·  " + footer;
         Show(v, $"{title}  ·  玩家 {pool.Members.Count}/{pool.Room.Capacity}  ·  击杀 {v.Kills}", info, footer);
     }

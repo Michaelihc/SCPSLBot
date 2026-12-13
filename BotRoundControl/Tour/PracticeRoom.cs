@@ -1,11 +1,12 @@
 #nullable enable
 using System;
+using InventorySystem.Items;
 using LabApi.Features.Wrappers;
 using UnityEngine;
 
 namespace SCPSLBot.Warmup;
 
-internal sealed class PracticeRoom : TourScenery
+internal sealed partial class PracticeRoom : TourScenery
 {
     private static readonly float[] FoxColumns = new float[TourPlace.Foxes] { 0, -2.5f, 2.5f, -5, 5 };
     private static readonly float[] GuardColumns = new float[TourPlace.Guards] { -1, 1, -3, 3, -5, 5 };
@@ -39,7 +40,7 @@ internal sealed class PracticeRoom : TourScenery
         Origin = new Vector3(90 + 46 * (cell % 3), 480, 60 + 50 * (cell / 3));
     }
 
-    internal void Open(int number, Action<Player, Vector3> goBack)
+    internal void Open(int number, Action<Player, Vector3> goBack, Action<Player, Vector3, ItemType, string> take)
     {
         var accent = Guard ? Red : Gold;
         Waypoint(new(20, 16, 28));
@@ -66,5 +67,6 @@ internal sealed class PracticeRoom : TourScenery
             Block(new(Columns[i], 0.01f, -9), new(1.55f, 0.02f, 0.1f), Teal, false);
         string label = Guard ? "<color=#FF8F86>对抗 953  /  训练假人" : "<color=#FFCF74>扮演 953  /  科学家假人";
         Sign(new(0, 4.7f, 12.7f), 0.91f, label + $"</color>  ·  0{number}");
+        OpenSupplies(take);
     }
 }
