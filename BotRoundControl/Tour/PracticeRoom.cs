@@ -57,6 +57,7 @@ internal sealed partial class PracticeRoom : TourScenery
             for (int i = 0; i < 3; i++)
                 Block(new(side * (4.7f + i), 3, 12.77f), new(0.18f, 4.5f - i, 0.08f), accent, false);
             Vector3 panel = new(7.35f * side, 1.25f, -7.7f);
+            Light(panel + new Vector3(0, 0.7f, -1.65f), 32, 3.4f);
             Block(panel, new(2.1f, 2.5f, 0.36f), Steel);
             ExitButton(panel + Vector3.up * 0.4f, Teal, "返回展厅", false);
             ExitButton(panel - Vector3.up * 0.4f, Color.white, "完成训练", true);

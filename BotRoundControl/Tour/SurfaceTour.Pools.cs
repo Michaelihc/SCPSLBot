@@ -269,7 +269,7 @@ internal sealed partial class SurfaceTour
             ? GuardPrompt(v, pool)
             : FoxPrompt(v, pool);
         if (Now < v.FeedbackUntil) info = v.Feedback;
-        string footer = (guard ? "身后补给台" : "身后道具台") +
+        string footer = (guard ? "起点后方补给台" : "起点后方道具台") +
             "  ·  起点两侧按住 E 离场  ·  .tour 953 展厅  ·  .tour done 完成  ·  .tour retry 重置";
         if (v.Deadline - Now < 45) footer = $"剩余 {Mathf.CeilToInt(v.Deadline - Now)} 秒  ·  " + footer;
         Show(v, $"{title}  ·  玩家 {pool.Members.Count}/{pool.Room.Capacity}  ·  击杀 {v.Kills}", info, footer);

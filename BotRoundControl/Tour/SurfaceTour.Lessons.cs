@@ -118,6 +118,7 @@ internal sealed partial class SurfaceTour
                     v.Deadline = v.VoiceEnds + 1;
                     if (betaPort != 0 && betaPort != Server.Port)
                     {
+                        player.CurrentItem = null;
                         FaceStart(v);
                         route.OfferTransfer((p, join) => ChooseDestination(v, p, join));
                         v.Deadline += 10;
@@ -160,7 +161,7 @@ internal sealed partial class SurfaceTour
         if (v.Step == Lesson.Finish)
         {
             string action = v.Redirected ? "正在连接 SR1…" :
-                v.Route.HasTransfer ? "对准按钮按住 E  ·  留在本服，或选择绿色按钮前往 SR1" :
+                v.Route.HasTransfer ? "对准按钮按住 E  ·  低头选择 SR1" :
                 v.Pool != null ? "下次可以从展厅选择另一种身份。" : "下一局，试试怎么混进人群吧。";
             Show(v, v.Pool != null ? "训练完成" : "操作练习完成", action,
                 v.Redirected ? "" : $"{Mathf.CeilToInt(v.Deadline - Now)} 秒后自动返回本服人机战斗");
@@ -213,7 +214,7 @@ internal sealed partial class SurfaceTour
     private void Show(Visitor visitor, string title, string prompt, string footer = ".tour skip 跳过")
     {
         string text = $"<color=#87F3E0><b>{title}</b></color>\n{prompt}\n<size=18><color=#D8E1EC>{footer}</color></size>";
-        int y = visitor.Step <= Lesson.Gallery || InPool(visitor) || visitor.Step == Lesson.Pair ? 140 : 315;
+        int y = visitor.Step <= Lesson.Gallery || InPool(visitor) || visitor.Step is Lesson.Pair or Lesson.Finish ? 140 : 315;
         hints.Show(visitor.Player, new HintRequest(Tag, text, 1.5f, 0, y, 26));
     }
 }
