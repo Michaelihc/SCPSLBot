@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Linq;
+using InventorySystem.Items;
 using LabApi.Events.Arguments.PlayerEvents;
 using LabApi.Features.Wrappers;
 using MapGeneration;
@@ -13,8 +14,15 @@ namespace SCPSLBot.Warmup.Controls.Panel;
 
 internal sealed class SurfaceSupplyStation : SupplyShelf
 {
-    // Surveyed on the A1 side of the 15.0 reinforcement road. Keep the other
-    // lane open and leave native AI spawns at the opposite end of the road.
+    private static readonly (ItemType type, string name, float scale)[] Stock =
+    {
+        (ItemType.Medkit, "急救包", 1.25f),
+        (ItemType.Adrenaline, "肾上腺素", 2.2f),
+        (ItemType.GrenadeHE, "高爆手榴弹", 1.85f),
+        (ItemType.GunCOM15, "COM-15", 1.5f)
+    };
+
+    // Surveyed on the A1 side of the 15.0 reinforcement road.
     private static readonly Vector3[] Entry =
     {
         new(-18.70f, 294.72f, -60.19f), new(-19.80f, 294.75f, -60.06f),
@@ -76,37 +84,36 @@ internal sealed class SurfaceSupplyStation : SupplyShelf
 
     private void Open()
     {
-        Origin = new Vector3(-19.05f, 294.30f, -56.60f);
-        // The solid back shields arriving players while they read the shelf.
-        Block(new(0, 1.10f, 0), new(5.2f, 2.95f, 0.34f), Steel);
-        Block(new(0, 0.34f, -0.51f), new(5.1f, 1.25f, 0.8f), Slate);
-        Block(new(0, 0.88f, -0.93f), new(5.1f, 0.042f, 0.035f), Teal, false);
-        Block(new(0, 0.48f, -0.93f), new(4.94f, 0.62f, 0.04f), Steel, false);
-        Block(new(0, 2.47f, -0.20f), new(5.12f, 0.04f, 0.06f), Teal, false);
-        Sign(new(0, 2.15f, -0.20f), 0.37f, "<color=#69F9DB>补给站</color>   /   按住 E 领取");
-        Sign(new(-1.83f, 2.16f, -0.21f), 0.25f, "<color=#FFCF74>← 人机战区</color>");
-        Sign(new(1.83f, 2.16f, -0.21f), 0.25f, "<color=#83D4FF>NTF   /   A1</color>");
-        foreach (int side in new[] { -1, 1 })
-            Light(new(side * 1.35f, 2.74f, -1.28f), 15, 3.6f);
+        // Face the A1 wall (+X). The uphill end is on the left (+Z).
+        Origin = new Vector3(-15.95f, 294.18f, -57.85f);
+        Block(new(0, 1.10f, 0), new(0.20f, 3.15f, 4.6f), Steel);
+        Block(new(-0.12f, 2.64f, 0), new(0.04f, 0.045f, 4.56f), Teal, false);
+        Sign(new(-0.13f, 2.32f, 0), 0.33f, "<color=#69F9DB>补给站</color>   /   按住 E 领取", 90);
+        Sign(new(-0.13f, 2.32f, 1.64f), 0.23f, "<color=#FFCF74>← 人机战区</color>", 90);
+        Sign(new(-0.13f, 2.32f, -1.64f), 0.23f, "<color=#83D4FF>NTF   /   A1</color>", 90);
+        Light(new(-1.45f, 2.90f, 0), 16, 4);
 
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < Stock.Length; i++)
         {
-            var (type, name, scale) = Supplies[i];
+            var (type, name, scale) = Stock[i];
             var entry = items.Entries.Values.FirstOrDefault(item => !item.IsSpecialWeapon
                 && string.Equals(item.NativeItemId, type.ToString(), StringComparison.OrdinalIgnoreCase));
             if (entry == null) continue;
-            float x = (i - 1.5f) * 1.24f;
-            var local = new Vector3(x, 1.10f, -0.60f);
+            // Individual steps follow the grade of the kerb.
+            float z = (1.5f - i) * 1.10f;
+            float height = 1.06f + z * 0.17f;
+            var local = new Vector3(-0.37f, height, z);
             var point = Origin + local;
-            Block(new(x, 1f, -0.56f), new(1.1f, 0.08f, 0.69f), Steel, false);
-            Block(new(x, 1.025f, -0.91f), new(1.08f, 0.025f, 0.02f), Teal, false);
-            Sign(new(x, 1.62f, -0.20f), 0.25f, name);
+            Block(new(-0.33f, height - 0.73f, z), new(0.49f, 1.24f, 1.06f), Slate);
+            Block(new(-0.36f, height - 0.08f, z), new(0.56f, 0.07f, 1.06f), Steel, false);
+            Block(new(-0.65f, height - 0.08f, z), new(0.02f, 0.04f, 1.06f), Teal, false);
+            Sign(new(-0.14f, height + 0.49f, z), 0.25f, name, 90);
             Display(point, type, scale);
-            Button(local + Vector3.up * 0.13f, new(1.13f, 0.84f, 0.78f), 0.32f, player =>
+            Button(local + Vector3.up * 0.13f, new(0.66f, 0.84f, 1.03f), 0.32f, player =>
             {
                 if (!open || !WarmupManager.Instance.IsStandardWarmup || !WarmupParticipation.IsParticipant(player)
                     || !player.IsAlive || player.Zone != FacilityZone.Surface || WarmupParticipation.InExternalArena(player.ReferenceHub)
-                    || player.Position.z >= Origin.z || Vector3.Distance(point, player.Position) > 3) return;
+                    || player.Position.x >= Origin.x || Vector3.Distance(point, player.Position) > 3) return;
                 request(player, entry.StableId);
             });
         }
