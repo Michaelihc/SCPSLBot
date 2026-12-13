@@ -33,7 +33,7 @@ public sealed class WarmupSafezonePlugin : Plugin<WarmupSafezoneConfig>
     public override string Description => "Surface escape, SCP-914 and Class-D cells safezone rules and visuals.";
     public override string Author => "Michael";
     public override Version Version => new(1, 0, 0);
-    public override Version RequiredApiVersion => new(1, 1, 6);
+    public override Version RequiredApiVersion => new(LabApi.Features.LabApiProperties.CompiledVersion);
 
     // After SCPSLBot (Medium), so its bots_only switch is known when this plugin enables.
     public override LoadPriority Priority => LoadPriority.Low;
