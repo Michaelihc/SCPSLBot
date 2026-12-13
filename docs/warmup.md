@@ -46,8 +46,9 @@ Requires `bots_only: false`.
 lets new arrivals explore on foot or fly with Left Alt. Stay in the gold circle for
 three seconds to enter the shared SCP-953 gallery. Hold E at a gold pedestal to play
 as SCP-953, red to face a training SCP-953 as a guard, or teal for individual lessons.
-The group rooms have five places each and respawning dummies. Red works solo and lets
-you experience a grapple and see your copied identity. For a voice check with a real
+Gold rooms hold five players. In Red, one to six guards face a single SCP-953 dummy.
+After a knockout you respawn behind the red line. Cross it again when you're ready.
+You can experience a grapple and see your copied identity. For a voice check with a real
 listener, both players can enter `.tour pair` in the gallery. Use `.tour 953` to
 reach the gallery or switch groups, `.tour done` to finish group practice, `.tour retry`
 to reset, `.tour skip` to opt out and `.tour` to replay.

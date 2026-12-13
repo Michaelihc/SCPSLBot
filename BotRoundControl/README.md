@@ -38,13 +38,14 @@ Use the default game bindings shown in the prompts or your rebound equivalents.
   return three seconds after defeat. Human disguises let you approach. The HUD
   shows how many are within your Bewitch range while disguised, then how many
   are Hexed in the room. This is free play with no kill quota.
-- **Red** works alone or with other guards. Cross the red line to face one SCP-953
+- **Red** puts up to six guards in a room together. Cross the red line to face one SCP-953
   training dummy. It approaches in disguise, uses Bewitch and charges at a Hexed
   guard. Sidestep to dodge or let it catch you to experience the drag. After it
   copies you, look back across the line to see your uniform and name. A missed
-  charge leads to claw attacks. Behind the line you can rest. A knockout returns
-  you to the start with a fresh kit. The dummy has reduced health and no sustained
-  Hume Shield for practice.
+  charge leads to claw attacks. A knockout returns you behind the line with a
+  fresh kit while the others keep playing. Cross again to rejoin or stay behind
+  the line to watch. After some practice, the HUD reminds you how to finish.
+  The dummy's health scales with the group. It respawns after defeat.
 - In either group, hold E on a teal return panel or type `.tour 953` to change sides.
   Use `.tour retry` to reset just yourself or `.tour done` to finish.
 - **Optional voice check.** In the gallery, enter `.tour pair` to wait up to 30 seconds
