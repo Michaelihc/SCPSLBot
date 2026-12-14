@@ -1,5 +1,7 @@
 # Configuration
 
+English | [简体中文](configuration.zh-CN.md)
+
 BotRoundControl management defaults (`LabAPI/configs/<port>/BotRoundControl/config.yml`):
 
 ```yaml

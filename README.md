@@ -1,5 +1,7 @@
 # SCPSLBot: AI players for SCP: Secret Laboratory
 
+English | [简体中文](README.zh-CN.md)
+
 [![Latest release](https://img.shields.io/github/v/release/Michaelihc/SCPSLBot?label=release)](https://github.com/Michaelihc/SCPSLBot/releases/latest)
 ![LabAPI](https://img.shields.io/badge/LabAPI-net48-blue)
 
