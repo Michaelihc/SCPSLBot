@@ -1,7 +1,5 @@
 # BotRoundControl
 
-English | [简体中文](README.zh-CN.md)
-
 The bot server's management plugin. Install `BotRoundControl.dll` beside `SCPSLBot.dll`,
 `SCPSLBot.Components.dll` and the mainline `ServerKeybinds.dll` in the port's plugin folder.
 SCPSLBot owns AI and navigation. BotRoundControl owns round policy, player respawns,

@@ -1,7 +1,5 @@
 # Build and verify
 
-English | [简体中文](development.zh-CN.md)
-
 ```powershell
 $env:SL_REFERENCES = 'C:\Program Files (x86)\Steam\steamapps\common\SCP Secret Laboratory Dedicated Server\SCPSL_Data\Managed'
 dotnet build SCPSLBotAddon.sln -c Release -p:Platform=x64 -p:DeployToLocalServer=false

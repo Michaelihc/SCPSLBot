@@ -1,7 +1,5 @@
 # Warmup features
 
-English | [简体中文](warmup.zh-CN.md)
-
 BotRoundControl's warmup layer, its companions and the `bots_only` master switch that controls them.
 AI/navigation settings remain in SCPSLBot. Management settings live in `LabAPI/configs/<port>/BotRoundControl/config.yml`; see [configuration](configuration.md).
 

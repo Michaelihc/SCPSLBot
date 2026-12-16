@@ -1,7 +1,5 @@
 # Remote Admin commands
 
-English | [简体中文](commands.zh-CN.md)
-
 | Command | Purpose | Permission |
 |---|---|---|
 | `bot_status` | Readiness, `bots_only`, desired/tracked/owned/independent/live bots, nav generation, faults, runner heartbeat, resources | `FacilityManagement` |

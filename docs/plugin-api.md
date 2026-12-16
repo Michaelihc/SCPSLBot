@@ -1,7 +1,5 @@
 # Plugin API
 
-English | [简体中文](plugin-api.zh-CN.md)
-
 Other plugins can drive bots directly:
 
 ```csharp

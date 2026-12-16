@@ -1,7 +1,5 @@
 # Navigation
 
-English | [简体中文](navigation.zh-CN.md)
-
 ## Choosing a backend
 
 The default `navigation.backend: Runtime` bakes the navmesh from the server's real collision geometry.
