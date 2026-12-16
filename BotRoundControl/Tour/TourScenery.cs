@@ -74,6 +74,7 @@ internal class TourScenery
     protected void SurfaceExit(Vector3 exit, Action<Player, Vector3> select)
     {
         Color blue = new Color32(65, 158, 255, 255);
+        Light(exit + new Vector3(0, 0.5f, -1.65f), 18, 2.8f);
         Block(exit, new(0.94f, 2.06f, 0.6f), Slate);
         Block(exit + new Vector3(0, 0, -0.31f), new(0.88f, 1.94f, 0.04f), blue, false);
         Block(exit + new Vector3(0, 0.35f, -0.35f), new(0.09f, 0.62f, 0.04f), Color.white, false);
