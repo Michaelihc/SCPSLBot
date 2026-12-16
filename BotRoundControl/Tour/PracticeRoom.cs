@@ -82,7 +82,7 @@ internal sealed partial class PracticeRoom : SupplyShelf
             if (exit == Exit.Surface)
             {
                 Icon(face + Vector3.left * 0.47f, Activity.Visit, Color.white);
-                Sign(face + Vector3.right * 0.44f, 0.24f, label);
+                Sign(face + Vector3.right * 0.44f, 0.28f, label);
             }
             else Sign(face, 0.24f, $"<color=#162936>{label}</color>");
             Button(center + Vector3.back * 0.25f, new(1.95f, 0.66f, 0.13f), 0.65f,
