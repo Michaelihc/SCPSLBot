@@ -71,20 +71,70 @@ internal class TourScenery
         light.Spawn();
     }
 
-    protected void SurfaceExit(Vector3 exit, Action<Player, Vector3> select)
+    protected void Pedestal(Vector3 p, Activity activity, Action<Player, Vector3> select)
     {
-        Color blue = new Color32(65, 158, 255, 255);
-        Light(exit + new Vector3(0, 0.5f, -1.65f), 18, 2.8f);
-        Block(exit, new(0.94f, 2.06f, 0.6f), Slate);
-        Block(exit + new Vector3(0, 0, -0.31f), new(0.88f, 1.94f, 0.04f), blue, false);
-        Block(exit + new Vector3(0, 0.35f, -0.35f), new(0.09f, 0.62f, 0.04f), Color.white, false);
+        var (accent, label) = activity switch
+        {
+            Activity.Controls => (Teal, "<color=#82F8EF>操作教学</color>"),
+            Activity.Fox => (Gold, "<color=#FFCA62>扮演 953</color>"),
+            Activity.Guard => (Red, "<color=#FF8983>对抗 953</color>"),
+            Activity.Visit => ((Color)new Color32(78, 168, 255, 255), "<color=#89CFFF>返回地表</color>"),
+            _ => throw new ArgumentOutOfRangeException(nameof(activity))
+        };
+        Block(p + Vector3.up * 0.09f, new(1.25f, 0.18f, 0.95f), Steel);
+        Block(p + Vector3.up * 0.34f, new(0.82f, 0.36f, 0.55f), Slate);
+        Block(p + Vector3.up * 0.5f, new(1.35f, 0.055f, 0.72f), accent, false);
+        Block(p + Vector3.up * 0.95f, new(1.37f, 0.86f, 0.69f), Steel);
+        Block(p + Vector3.up * 1.4f, new(1.37f, 0.065f, 0.71f), accent, false);
+        Light(p + new Vector3(0, 1.45f, -1.65f), 14, 2.7f);
+        Vector3 face = p + new Vector3(0, 0.95f, -0.39f);
+        Sign(face + Vector3.down * 0.24f, 0.22f, label);
+        Icon(face + Vector3.up * 0.13f, activity, accent);
+        Button(face + Vector3.back * 0.055f, new(1.39f, 0.94f, 0.14f), 0.75f,
+            player => select(player, Origin + face));
+    }
+
+    private void Icon(Vector3 center, Activity activity, Color color)
+    {
+        // Draw both halves of each symbol on the same plane as the label.
+        void Stroke(float x, float y, float endX, float endY)
+        {
+            float dx = endX - x, dy = endY - y;
+            Block(center + new Vector3((x + endX) / 2, (y + endY) / 2, 0),
+                new(Mathf.Sqrt(dx * dx + dy * dy) + 0.014f, 0.035f, 0.018f),
+                color, false, Mathf.Atan2(dy, dx) * Mathf.Rad2Deg);
+        }
+        if (activity == Activity.Visit) Stroke(0, -0.17f, 0, 0.19f);
+        if (activity == Activity.Controls) Stroke(0, -0.17f, 0, 0.12f);
         foreach (int side in new[] { -1, 1 })
-            Block(exit + new Vector3(0.14f * side, 0.56f, -0.35f), new(0.09f, 0.45f, 0.04f),
-                Color.white, false, side * 45);
-        Sign(exit + new Vector3(0, -0.15f, -0.37f), 0.16f, "返回地表");
-        Sign(exit + new Vector3(0, -0.42f, -0.37f), 0.13f, "按住 E");
-        Vector3 control = exit + Vector3.back * 0.41f;
-        Button(control, new(0.96f, 1.98f, 0.12f), 0.75f, player => select(player, Origin + control));
+        {
+            void Line(float x, float y, float u, float v) => Stroke(side * x, y, side * u, v);
+            switch (activity)
+            {
+                case Activity.Fox:
+                    Line(0, 0.08f, 0.1f, 0.08f);
+                    Line(0.1f, 0.08f, 0.22f, 0.21f);
+                    Line(0.22f, 0.21f, 0.19f, -0.045f);
+                    Line(0.19f, -0.045f, 0, -0.2f);
+                    Line(0.12f, 0, 0.055f, -0.045f);
+                    break;
+                case Activity.Guard:
+                    Line(0, 0.21f, 0.18f, 0.14f);
+                    Line(0.18f, 0.14f, 0.15f, -0.07f);
+                    Line(0.15f, -0.07f, 0, -0.21f);
+                    Line(0, -0.03f, 0.09f, 0.04f);
+                    break;
+                case Activity.Controls:
+                    Line(0, 0.12f, 0.22f, 0.17f);
+                    Line(0.22f, 0.17f, 0.22f, -0.12f);
+                    Line(0.22f, -0.12f, 0, -0.17f);
+                    break;
+                case Activity.Visit:
+                    Line(0, 0.19f, 0.16f, 0.03f);
+                    Line(0, -0.18f, 0.18f, -0.18f);
+                    break;
+            }
+        }
     }
 
     protected void Sign(Vector3 local, float scale, string text, float yaw = 0)

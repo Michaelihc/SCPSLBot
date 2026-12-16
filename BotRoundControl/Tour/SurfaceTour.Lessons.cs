@@ -156,7 +156,7 @@ internal sealed partial class SurfaceTour
         Player p = v.Player;
         if (v.Step == Lesson.Finish)
         {
-            Show(v, "操作练习完成", "<color=#89CFFF>↑ 起点左侧蓝色箭头  ·  .tour explore 返回地表飞行</color>",
+            Show(v, "操作练习完成", "<color=#89CFFF>↑ 起点左侧蓝色台座  ·  .tour explore 返回地表飞行</color>",
                 $"{Mathf.CeilToInt(v.Deadline - Now)} 秒后自动返回本服人机战斗");
             return;
         }
@@ -170,7 +170,7 @@ internal sealed partial class SurfaceTour
         string charge = "按住右键蓄力，准星对准警卫，按左键扑袭";
         var (heading, prompt) = v.Step switch
         {
-            Lesson.Gallery => ("SCP-953 展厅  /  台上是演示假人", "<color=#FFCA62>金色 扮演 953</color>　<color=#FF8983>红色 对抗 953</color>　<color=#82F8EF>青色 单人教学</color>"),
+            Lesson.Gallery => ("SCP-953 展厅  /  台上是演示假人", "走近台座，对准图标按住 E"),
             Lesson.Mask => ("多形态  /  人类伪装", hunting ? "按 C 退出狐狩" : "按 Z 打开伪装菜单，在人类伪装中选择科学家"),
             Lesson.Mimic => ("模仿使用物品  /  不会回血", p.CurrentItem?.Serial != v.KitSerial ? "按 Tab 选择急救包" :
                 p.CurrentItem.Base is InventorySystem.Items.Usables.UsableItem { IsUsing: true }
@@ -194,7 +194,7 @@ internal sealed partial class SurfaceTour
         string footer = $"15.0  ·  {(v.LastTrial ? "实战" : v.Step <= Lesson.Conceal ? "潜伏" : "追猎")}  ·  .tour retry 重试  ·  .tour skip 跳过";
         if (v.Step == Lesson.Gallery) footer = v.PairUntil > Now
             ? $"等待真人搭档 {Mathf.CeilToInt(v.PairUntil - Now)} 秒  ·  .tour pair 取消  ·  也可直接选择台座"
-            : "按住 E 选择台座  ·  .tour pair 双人试音  ·  .tour skip 人机战斗";
+            : ".tour pair 双人试音  ·  .tour skip 人机战斗";
         else footer = "目标均为训练假人  ·  " + footer;
         if (v.Step is Lesson.Mask or Lesson.Mimic or Lesson.Bewitch)
             footer = "练习中自动补充妖力  ·  对局中伪装后靠近人类可加快恢复\n" + footer;
@@ -209,7 +209,7 @@ internal sealed partial class SurfaceTour
         if (visitor.Step is not (Lesson.Finish or Lesson.Surface) && Owns(visitor.Hub))
             footer += visitor.ExploreRequested ? "\n擒抱结束后返回地表" :
                 visitor.Step == Lesson.Gallery
-                    ? "\n<color=#89CFFF>↑ 返回地表飞行  ·  对准中央蓝色箭头按住 E  或输入 .tour explore</color>"
+                    ? "\n<color=#89CFFF>↑ 返回地表飞行  ·  右侧蓝色台座  或输入 .tour explore</color>"
                     : "\n<color=#89CFFF>↑ .tour explore 返回地表飞行</color>";
         string text = $"<color=#87F3E0><b>{title}</b></color>\n{prompt}\n<size=18><color=#D8E1EC>{footer}</color></size>";
         int y = visitor.Step <= Lesson.Gallery || InPool(visitor) || visitor.Step is Lesson.Pair or Lesson.Finish ? 140 : 315;

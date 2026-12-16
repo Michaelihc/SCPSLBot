@@ -8,9 +8,17 @@ namespace SCPSLBot.Warmup;
 
 internal sealed class Showcase : TourScenery
 {
-    private static readonly float[] Stations = { -1.25f, 1.25f, -6.25f, 6.25f, -3.75f, 3.75f };
+    private static readonly Activity[] Stations = { Activity.Controls, Activity.Fox, Activity.Guard, Activity.Visit };
     internal Showcase() => Origin = new Vector3(90, 480, -62);
-    internal Vector3 Seat(int lane) => Origin + new Vector3(Stations[lane % Stations.Length], 1, -6.03f - 1.42f * (lane / Stations.Length));
+
+    // Leave the front aisle open. The first visitor sees the entire row head-on.
+    internal Vector3 Seat(int lane)
+    {
+        int column = lane % 9;
+        int offset = (column + 1) / 2 * (column % 2 == 0 ? 1 : -1);
+        return Origin + new Vector3(offset * 1.1f, 1, -8.15f - 1.28f * (lane / 9));
+    }
+
     internal Vector3 Stage => Origin + new Vector3(0, 1.93f, 1.25f);
     internal bool Inside(Vector3 point)
     {
@@ -54,28 +62,11 @@ internal sealed class Showcase : TourScenery
                 i % 6 == 0 ? Gold : Teal, false, angle);
         }
         Sign(new(0, 4.99f, 3), 0.62f, "<color=#D7FFFC>SCP-953  ·  演示假人</color>");
-        // The gap between the two gold stations is 1.08 m across.
-        SurfaceExit(new(0, 1.03f, -3.5f), (player, point) => select(player, Activity.Visit, point));
-
-        foreach (float x in Stations)
+        for (int i = 0; i < Stations.Length; i++)
         {
-            var (activity, accent, label) = Mathf.Abs(x) switch
-            {
-                < 2 => (Activity.Fox, Gold, "<color=#FFCA62>扮演 953</color>"),
-                > 5 => (Activity.Guard, Red, "<color=#FF8983>对抗 953</color>"),
-                _ => (Activity.Controls, Teal, "<color=#82F8EF>操作教学</color>")
-            };
-            Vector3 p = new(x, 0, -3.5f);
-            Block(p + Vector3.up * 0.09f, new(1.25f, 0.18f, 0.95f), Steel);
-            Block(p + Vector3.up * 0.38f, new(0.82f, 0.52f, 0.55f), Slate);
-            Block(p + Vector3.up * 0.61f, new(1.32f, 0.12f, 0.72f), accent, false);
-            Block(p + Vector3.up * 0.87f, new(1.37f, 0.46f, 0.69f), Steel);
-            Block(p + Vector3.up * 1.14f, new(1.35f, 0.08f, 0.69f), accent, false);
-            Block(p + new Vector3(0, 0.012f, -2.1f), new(0.09f, 0.02f, 3.6f), accent, false);
-            Vector3 face = p + new Vector3(0, 0.89f, -0.39f);
-            Sign(face, 0.18f, label);
-            Button(face - Vector3.forward * 0.04f, new(1.42f, 0.9f, 0.14f), 0.75f,
-                player => select(player, activity, Origin + face));
+            float x = (i - (Stations.Length - 1) * 0.5f) * 2.1f;
+            var activity = Stations[i];
+            Pedestal(new(x, 0, -3.5f), activity, (player, point) => select(player, activity, point));
         }
     }
 }
