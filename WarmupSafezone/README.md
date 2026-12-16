@@ -1,7 +1,5 @@
 # WarmupSafezone
 
-English | [简体中文](README.zh-CN.md)
-
 `WarmupSafezone` 1.0.0 provides three independent safezone policies for the SCPSLBot warmup server:
 
 - The configured Surface escape safezone uses `surface_escape_safezone_axis`, its threshold, and `surface_escape_safezone_min_x`, restoring the original large Surface zone and boundary wall. Current LabAPI `Map.EscapeZones` remain protected as an additional fallback.
@@ -119,7 +117,7 @@ dotnet build WarmupSafezone\tests\WarmupSafezone.Playtests.csproj -c Release
 node ..\.tests\lint-scenarios.js
 ```
 
-The HSM fixture gate uses `../.tests/UI/render-image.js` with `--viewport 1920x1080 --fail-on-collision`. See `tests/ui/20260830-results.md` for the complete EN/CN matrix and output names.
+The HSM fixture gate uses `../.tests/UI/render-image.js` with `--viewport 1920x1080 --fail-on-collision` against the EN/CN fixtures under `tests/ui/`.
 
 With `PlaytestHarness.dll`, `WarmupSafezone.Playtests.dll`, and the production plugin loaded on an isolated server:
 

@@ -1,7 +1,5 @@
 # Special weapons
 
-English | [简体中文](special-weapons.zh-CN.md)
-
 Special weapons are bonus items that administrators grant with RA
 [`special_weapon grant`](commands.md). They exist only during Standard warmup. Each one is a native
 carrier item with a tracked serial, and the code lives in `BotRoundControl/Warmup/SpecialWeapons/`.
