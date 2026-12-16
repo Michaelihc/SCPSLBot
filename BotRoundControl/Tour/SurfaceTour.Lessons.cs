@@ -21,7 +21,7 @@ internal sealed partial class SurfaceTour
     {
         internal Lesson Step;
         internal float Since, Deadline, VoiceEnds;
-        internal bool Retry, LastTrial, PracticeOnly;
+        internal bool Retry, LastTrial, PracticeOnly, ExploreRequested;
         internal float? OnPadSince;
         internal (Activity activity, Vector3 point)? Selection;
         internal readonly SurfaceNavigation Navigation = new();
@@ -48,7 +48,7 @@ internal sealed partial class SurfaceTour
 
     private void Begin(Visitor v)
     {
-        v.Deadline = Now + 420;
+        if (v.Deadline == 0) v.Deadline = Now + 420;
         if (v.PracticeOnly) { EnterGallery(v); return; }
         if (!padOpen)
         {
@@ -88,6 +88,23 @@ internal sealed partial class SurfaceTour
             Release(v, true);
             player.SendBroadcast("练习时间已到。输入 .tour 重新参加。", 5);
             return;
+        }
+        if (v.ExploreRequested)
+        {
+            if (v.Step == Lesson.Surface)
+            {
+                v.ExploreRequested = v.PracticeOnly = false;
+                ReturnToSurface(v);
+            }
+            else if (v.HeldBy == null && !Scp953GrapplePhysicsSimulator.TryGetDraggedInstance(v.Hub, out _))
+            {
+                // Reuse the seat, but retire all trial state and shared room membership.
+                Release(v, false);
+                v.Place.LeavePractice();
+                // Finishing replaces the visit timer with a short transfer countdown.
+                StartVisit(new Visitor(player) { Place = v.Place, Deadline = v.Step == Lesson.Finish ? 0 : v.Deadline }, admission: false);
+                return;
+            }
         }
         if (v.Retry)
         {
@@ -139,7 +156,7 @@ internal sealed partial class SurfaceTour
         Player p = v.Player;
         if (v.Step == Lesson.Finish)
         {
-            Show(v, "操作练习完成", "下一局，试试怎么混进人群吧。",
+            Show(v, "操作练习完成", "<color=#69FF9F>起点左侧绿色出口  ·  .tour explore 返回地表飞行</color>",
                 $"{Mathf.CeilToInt(v.Deadline - Now)} 秒后自动返回本服人机战斗");
             return;
         }
@@ -153,7 +170,7 @@ internal sealed partial class SurfaceTour
         string charge = "按住右键蓄力，准星对准警卫，按左键扑袭";
         var (heading, prompt) = v.Step switch
         {
-            Lesson.Gallery => ("SCP-953  /  台上是演示假人", "<color=#FFCA62>金色 扮演 953</color>　<color=#FF8983>红色 对抗 953</color>　<color=#82F8EF>青色 单人教学</color>"),
+            Lesson.Gallery => ("SCP-953 展厅  /  台上是演示假人", "走近台座，对准图标按住 E"),
             Lesson.Mask => ("多形态  /  人类伪装", hunting ? "按 C 退出狐狩" : "按 Z 打开伪装菜单，在人类伪装中选择科学家"),
             Lesson.Mimic => ("模仿使用物品  /  不会回血", p.CurrentItem?.Serial != v.KitSerial ? "按 Tab 选择急救包" :
                 p.CurrentItem.Base is InventorySystem.Items.Usables.UsableItem { IsUsing: true }
@@ -177,7 +194,7 @@ internal sealed partial class SurfaceTour
         string footer = $"15.0  ·  {(v.LastTrial ? "实战" : v.Step <= Lesson.Conceal ? "潜伏" : "追猎")}  ·  .tour retry 重试  ·  .tour skip 跳过";
         if (v.Step == Lesson.Gallery) footer = v.PairUntil > Now
             ? $"等待真人搭档 {Mathf.CeilToInt(v.PairUntil - Now)} 秒  ·  .tour pair 取消  ·  也可直接选择台座"
-            : "低头对准台座，按住 E  ·  .tour pair 双人试音与身份互换  ·  .tour skip 人机战斗";
+            : ".tour pair 双人试音  ·  .tour skip 人机战斗";
         else footer = "目标均为训练假人  ·  " + footer;
         if (v.Step is Lesson.Mask or Lesson.Mimic or Lesson.Bewitch)
             footer = "练习中自动补充妖力  ·  对局中伪装后靠近人类可加快恢复\n" + footer;
@@ -189,6 +206,11 @@ internal sealed partial class SurfaceTour
 
     private void Show(Visitor visitor, string title, string prompt, string footer = ".tour skip 跳过")
     {
+        if (visitor.Step is not (Lesson.Finish or Lesson.Surface) && Owns(visitor.Hub))
+            footer += visitor.ExploreRequested ? "\n擒抱结束后返回地表" :
+                visitor.Step == Lesson.Gallery
+                    ? "\n<color=#69FF9F>返回地表飞行  ·  右侧绿色出口  或输入 .tour explore</color>"
+                    : "\n<color=#69FF9F>.tour explore 返回地表飞行</color>";
         string text = $"<color=#87F3E0><b>{title}</b></color>\n{prompt}\n<size=18><color=#D8E1EC>{footer}</color></size>";
         int y = visitor.Step <= Lesson.Gallery || InPool(visitor) || visitor.Step is Lesson.Pair or Lesson.Finish ? 140 : 315;
         hints.Show(visitor.Player, new HintRequest(Tag, text, 1.5f, 0, y, 26));

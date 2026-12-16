@@ -56,10 +56,11 @@ internal sealed partial class SurfaceTour
         pool!.Members.Add(v);
         v.Route.SetStart(pool.Room.Start(v.Place.Station));
         if (!create) return;
-        pool.Room.Open(pool.Number, (player, point, finish) =>
+        pool.Room.Open(pool.Number, (player, point, exit) =>
         {
             if (ParticipantAt(player, point) is not { } visitor) return;
-            if (finish) visitor.FinishRequested = true;
+            if (exit == PracticeRoom.Exit.Surface) visitor.ExploreRequested = true;
+            else if (exit == PracticeRoom.Exit.Combat) visitor.FinishRequested = true;
             else visitor.ReturnRequested = true;
         }, (player, point, type, name) =>
         {
@@ -271,7 +272,7 @@ internal sealed partial class SurfaceTour
             : FoxPrompt(v, pool);
         if (Now < v.FeedbackUntil) info = v.Feedback;
         string footer = (guard ? "起点后方补给台" : "起点后方道具台") +
-            "  ·  两侧返回展厅或人机战斗  ·  .tour retry 重置";
+            "  ·  两侧绿色出口返回地表  ·  .tour retry 重置";
         if (CanTransfer && !v.Invitation.Visible && Now - v.Since >= InviteAfter) footer += "  ·  回到起点面向场内可加入 SR1";
         if (v.Deadline - Now < 45) footer = $"剩余 {Mathf.CeilToInt(v.Deadline - Now)} 秒  ·  " + footer;
         Show(v, $"{title}  ·  玩家 {pool.Members.Count}/{pool.Room.Capacity}  ·  击杀 {v.Kills}", info, footer);

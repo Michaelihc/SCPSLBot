@@ -40,7 +40,7 @@ internal sealed class TourRoute : TourScenery
 
     public void SetStart(Vector3 start) => Origin = start - new Vector3(0, 1, -10);
 
-    public void OpenLane(int lane)
+    public void OpenLane(int lane, Action<Player, Vector3> exit)
     {
         Origin = new Vector3(90 + 40 * lane, 480, 0);
         Waypoint(new Vector3(20, 30, 40));
@@ -52,6 +52,7 @@ internal sealed class TourRoute : TourScenery
             Block(new(5.72f * side, 1, 0), new(0.1f, 0.12f, 30), Teal, false);
             Light(new(0, 6, 7 * side), 260, 22);
         }
+        Pedestal(new(-2.45f, 0, -7.45f), Activity.Visit, exit);
         // The player approaches from -Z. The two stripes mark the ambush and the extraction.
         Block(new(0, 0.01f, -4), new(11.5f, 0.02f, 0.24f), Teal, false);
         Block(new(0, 0.01f, 1), new(11.5f, 0.02f, 0.42f), Gold, false);
