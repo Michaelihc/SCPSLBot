@@ -156,7 +156,7 @@ internal sealed partial class SurfaceTour
         Player p = v.Player;
         if (v.Step == Lesson.Finish)
         {
-            Show(v, "操作练习完成", "<color=#89CFFF>↑ 起点左侧蓝色台座  ·  .tour explore 返回地表飞行</color>",
+            Show(v, "操作练习完成", "<color=#69FF9F>起点左侧绿色出口  ·  .tour explore 返回地表飞行</color>",
                 $"{Mathf.CeilToInt(v.Deadline - Now)} 秒后自动返回本服人机战斗");
             return;
         }
@@ -209,8 +209,8 @@ internal sealed partial class SurfaceTour
         if (visitor.Step is not (Lesson.Finish or Lesson.Surface) && Owns(visitor.Hub))
             footer += visitor.ExploreRequested ? "\n擒抱结束后返回地表" :
                 visitor.Step == Lesson.Gallery
-                    ? "\n<color=#89CFFF>↑ 返回地表飞行  ·  右侧蓝色台座  或输入 .tour explore</color>"
-                    : "\n<color=#89CFFF>↑ .tour explore 返回地表飞行</color>";
+                    ? "\n<color=#69FF9F>返回地表飞行  ·  右侧绿色出口  或输入 .tour explore</color>"
+                    : "\n<color=#69FF9F>.tour explore 返回地表飞行</color>";
         string text = $"<color=#87F3E0><b>{title}</b></color>\n{prompt}\n<size=18><color=#D8E1EC>{footer}</color></size>";
         int y = visitor.Step <= Lesson.Gallery || InPool(visitor) || visitor.Step is Lesson.Pair or Lesson.Finish ? 140 : 315;
         hints.Show(visitor.Player, new HintRequest(Tag, text, 1.5f, 0, y, 26));

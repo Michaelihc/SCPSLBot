@@ -64,7 +64,7 @@ internal sealed partial class PracticeRoom : SupplyShelf
             Vector3 panel = new(7.35f * side, 1.25f, -7.7f);
             Light(panel + new Vector3(0, 0.7f, -1.65f), 32, 3.4f);
             Block(panel, new(2.1f, 2.5f, 0.36f), Steel);
-            ExitButton(panel + Vector3.up * 0.76f, new Color32(137, 207, 255, 255), "↑ 返回地表", Exit.Surface);
+            ExitButton(panel + Vector3.up * 0.76f, ExitGreen, "返回地表", Exit.Surface);
             ExitButton(panel, Teal, "返回展厅", Exit.Gallery);
             ExitButton(panel - Vector3.up * 0.76f, Color.white, "人机战斗", Exit.Combat);
         }
@@ -78,7 +78,13 @@ internal sealed partial class PracticeRoom : SupplyShelf
         void ExitButton(Vector3 center, Color color, string label, Exit exit)
         {
             Block(center, new(1.95f, 0.66f, 0.4f), color, false);
-            Sign(center + Vector3.back * 0.22f, 0.24f, $"<color=#162936>{label}</color>");
+            var face = center + Vector3.back * 0.23f;
+            if (exit == Exit.Surface)
+            {
+                Icon(face + Vector3.left * 0.47f, Activity.Visit, Color.white);
+                Sign(face + Vector3.right * 0.44f, 0.24f, label);
+            }
+            else Sign(face, 0.24f, $"<color=#162936>{label}</color>");
             Button(center + Vector3.back * 0.25f, new(1.95f, 0.66f, 0.13f), 0.65f,
                 p => leave(p, Origin + center, exit));
         }

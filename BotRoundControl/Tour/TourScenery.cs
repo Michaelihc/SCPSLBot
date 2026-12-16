@@ -71,6 +71,8 @@ internal class TourScenery
         light.Spawn();
     }
 
+    protected static readonly Color ExitGreen = new Color32(0, 176, 83, 255);
+
     protected void Pedestal(Vector3 p, Activity activity, Action<Player, Vector3> select)
     {
         var (accent, label) = activity switch
@@ -78,7 +80,7 @@ internal class TourScenery
             Activity.Controls => (Teal, "<color=#82F8EF>操作教学</color>"),
             Activity.Fox => (Gold, "<color=#FFCA62>扮演 953</color>"),
             Activity.Guard => (Red, "<color=#FF8983>对抗 953</color>"),
-            Activity.Visit => ((Color)new Color32(78, 168, 255, 255), "<color=#89CFFF>返回地表</color>"),
+            Activity.Visit => (ExitGreen, "返回地表"),
             _ => throw new ArgumentOutOfRangeException(nameof(activity))
         };
         Block(p + Vector3.up * 0.09f, new(1.25f, 0.18f, 0.95f), Steel);
@@ -88,15 +90,24 @@ internal class TourScenery
         Block(p + Vector3.up * 1.4f, new(1.37f, 0.065f, 0.71f), accent, false);
         Light(p + new Vector3(0, 1.45f, -1.65f), 14, 2.7f);
         Vector3 face = p + new Vector3(0, 0.95f, -0.39f);
-        Sign(face + Vector3.down * 0.24f, 0.22f, label);
+        if (activity == Activity.Visit)
+        {
+            Block(face + Vector3.forward * 0.028f, new(1.36f, 0.85f, 0.02f), ExitGreen, false);
+            foreach (int side in new[] { -1, 1 })
+            {
+                Block(face + Vector3.right * (side * 0.63f), new(0.022f, 0.77f, 0.012f), Color.white, false);
+                Block(face + Vector3.up * (side * 0.375f), new(1.28f, 0.022f, 0.012f), Color.white, false);
+            }
+        }
+        Sign(face + Vector3.down * 0.24f, activity == Activity.Visit ? 0.25f : 0.22f, label);
         Icon(face + Vector3.up * 0.13f, activity, accent);
         Button(face + Vector3.back * 0.055f, new(1.39f, 0.94f, 0.14f), 0.75f,
             player => select(player, Origin + face));
     }
 
-    private void Icon(Vector3 center, Activity activity, Color color)
+    protected void Icon(Vector3 center, Activity activity, Color color)
     {
-        // Draw both halves of each symbol on the same plane as the label.
+        if (activity == Activity.Visit) color = Color.white;
         void Stroke(float x, float y, float endX, float endY)
         {
             float dx = endX - x, dy = endY - y;
@@ -104,7 +115,29 @@ internal class TourScenery
                 new(Mathf.Sqrt(dx * dx + dy * dy) + 0.014f, 0.035f, 0.018f),
                 color, false, Mathf.Atan2(dy, dx) * Mathf.Rad2Deg);
         }
-        if (activity == Activity.Visit) Stroke(0, -0.17f, 0, 0.19f);
+        if (activity == Activity.Visit)
+        {
+            // Doorway, running figure and direction arrow.
+            Stroke(-0.39f, -0.2f, -0.39f, 0.19f);
+            Stroke(-0.39f, 0.19f, -0.2f, 0.19f);
+            Stroke(-0.2f, 0.19f, -0.2f, 0.1f);
+            Block(center + new Vector3(0.025f, 0.155f, 0), new(0.09f, 0.09f, 0.035f),
+                Color.white, false, 0, AdminToys.PrimitiveToyType.Sphere);
+            Stroke(-0.095f, -0.045f, -0.035f, 0.08f);
+            Stroke(-0.065f, -0.045f, -0.005f, 0.08f);
+            Stroke(-0.03f, 0.08f, -0.15f, 0.08f);
+            Stroke(-0.15f, 0.08f, -0.21f, 0.01f);
+            Stroke(-0.005f, 0.075f, 0.055f, 0.005f);
+            Stroke(0.055f, 0.005f, 0.12f, 0.005f);
+            Stroke(-0.08f, -0.04f, -0.17f, -0.15f);
+            Stroke(-0.17f, -0.15f, -0.29f, -0.15f);
+            Stroke(-0.08f, -0.04f, 0.045f, -0.09f);
+            Stroke(0.045f, -0.09f, 0.065f, -0.2f);
+            Stroke(0.19f, 0, 0.43f, 0);
+            Stroke(0.43f, 0, 0.315f, 0.115f);
+            Stroke(0.43f, 0, 0.315f, -0.115f);
+            return;
+        }
         if (activity == Activity.Controls) Stroke(0, -0.17f, 0, 0.12f);
         foreach (int side in new[] { -1, 1 })
         {
@@ -128,10 +161,6 @@ internal class TourScenery
                     Line(0, 0.12f, 0.22f, 0.17f);
                     Line(0.22f, 0.17f, 0.22f, -0.12f);
                     Line(0.22f, -0.12f, 0, -0.17f);
-                    break;
-                case Activity.Visit:
-                    Line(0, 0.19f, 0.16f, 0.03f);
-                    Line(0, -0.18f, 0.18f, -0.18f);
                     break;
             }
         }

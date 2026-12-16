@@ -272,7 +272,7 @@ internal sealed partial class SurfaceTour
             : FoxPrompt(v, pool);
         if (Now < v.FeedbackUntil) info = v.Feedback;
         string footer = (guard ? "起点后方补给台" : "起点后方道具台") +
-            "  ·  两侧蓝键返回地表  ·  .tour retry 重置";
+            "  ·  两侧绿色出口返回地表  ·  .tour retry 重置";
         if (CanTransfer && !v.Invitation.Visible && Now - v.Since >= InviteAfter) footer += "  ·  回到起点面向场内可加入 SR1";
         if (v.Deadline - Now < 45) footer = $"剩余 {Mathf.CeilToInt(v.Deadline - Now)} 秒  ·  " + footer;
         Show(v, $"{title}  ·  玩家 {pool.Members.Count}/{pool.Room.Capacity}  ·  击杀 {v.Kills}", info, footer);
