@@ -54,6 +54,9 @@ internal sealed class Showcase : TourScenery
                 i % 6 == 0 ? Gold : Teal, false, angle);
         }
         Sign(new(0, 4.99f, 3), 0.62f, "<color=#D7FFFC>SCP-953  ·  演示假人</color>");
+        // The gap between the two gold stations is 1.08 m across.
+        SurfaceExit(new(0, 1.03f, -3.5f), (player, point) => select(player, Activity.Visit, point));
+
         foreach (float x in Stations)
         {
             var (activity, accent, label) = Mathf.Abs(x) switch

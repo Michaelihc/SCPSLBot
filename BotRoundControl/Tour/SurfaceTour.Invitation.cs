@@ -21,7 +21,7 @@ internal sealed partial class SurfaceTour
 
     private bool CanInvite(Visitor v)
     {
-        if (!CanTransfer || v.Joining || !v.Valid || !v.Player.IsAlive || Now >= v.Deadline
+        if (!CanTransfer || v.ExploreRequested || v.Joining || !v.Valid || !v.Player.IsAlive || Now >= v.Deadline
             || v.Down || v.HeldBy != null || v.Retry || v.ReturnRequested || v.FinishRequested
             || !v.Player.Connection.isReady || Scp953GrapplePhysicsSimulator.TryGetDraggedInstance(v.Hub, out _))
             return false;

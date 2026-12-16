@@ -43,7 +43,9 @@ internal sealed partial class PracticeRoom : SupplyShelf
         Origin = new Vector3(90 + 46 * (cell % 3), 480, 60 + 50 * (cell / 3));
     }
 
-    internal void Open(int number, Action<Player, Vector3, bool> leave, Action<Player, Vector3, ItemType, string> take)
+    internal enum Exit { Surface, Gallery, Combat }
+
+    internal void Open(int number, Action<Player, Vector3, Exit> leave, Action<Player, Vector3, ItemType, string> take)
     {
         var accent = Guard ? Red : Gold;
         Waypoint(new(20, 16, 28));
@@ -62,8 +64,9 @@ internal sealed partial class PracticeRoom : SupplyShelf
             Vector3 panel = new(7.35f * side, 1.25f, -7.7f);
             Light(panel + new Vector3(0, 0.7f, -1.65f), 32, 3.4f);
             Block(panel, new(2.1f, 2.5f, 0.36f), Steel);
-            ExitButton(panel + Vector3.up * 0.4f, Teal, "返回展厅", false);
-            ExitButton(panel - Vector3.up * 0.4f, Color.white, "人机战斗", true);
+            ExitButton(panel + Vector3.up * 0.76f, new Color32(137, 207, 255, 255), "↑ 返回地表", Exit.Surface);
+            ExitButton(panel, Teal, "返回展厅", Exit.Gallery);
+            ExitButton(panel - Vector3.up * 0.76f, Color.white, "人机战斗", Exit.Combat);
         }
         Block(new(0, 0.015f, -6), new(17.7f, 0.02f, 0.32f), accent, false);
         for (int i = 0; i < Columns.Length; i++)
@@ -72,12 +75,12 @@ internal sealed partial class PracticeRoom : SupplyShelf
         Sign(new(0, 4.7f, 12.7f), 0.91f, label + $"</color>  ·  0{number}");
         OpenSupplies(take);
 
-        void ExitButton(Vector3 center, Color color, string label, bool finish)
+        void ExitButton(Vector3 center, Color color, string label, Exit exit)
         {
             Block(center, new(1.95f, 0.66f, 0.4f), color, false);
             Sign(center + Vector3.back * 0.22f, 0.24f, $"<color=#162936>{label}</color>");
             Button(center + Vector3.back * 0.25f, new(1.95f, 0.66f, 0.13f), 0.65f,
-                p => leave(p, Origin + center, finish));
+                p => leave(p, Origin + center, exit));
         }
     }
 }

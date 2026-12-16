@@ -92,13 +92,26 @@ internal sealed partial class SurfaceTour
         v.Selection = null;
         v.PairUntil = 0;
         if (v.Player.Role != RoleTypeId.Scientist || Vector3.Distance(v.Player.Position, choice.point) > 3) return;
+        if (choice.activity == Activity.Visit)
+        {
+            v.ExploreRequested = true;
+            return;
+        }
         if (!v.Place.Reserve(group.Values.Select(other => other.Place), choice.activity))
         {
             v.Feedback = "单人教学暂满  ·  金色与红色训练场仍可加入";
             v.FeedbackUntil = Now + 4;
             return;
         }
-        if (choice.activity == Activity.Controls) v.Route.OpenLane(v.Place.Room);
+        if (choice.activity == Activity.Controls)
+        {
+            v.Route.OpenLane(v.Place.Room, (player, point) =>
+            {
+                if (Active && ReferenceEquals(player, v.Player) && group.TryGetValue(v.Hub, out var current)
+                    && ReferenceEquals(current, v) && v.Valid && !v.Joining && Vector3.Distance(player.Position, point) <= 3)
+                    v.ExploreRequested = true;
+            });
+        }
         else JoinPool(v);
         Enter(v, Lesson.Preparing, "");
     }

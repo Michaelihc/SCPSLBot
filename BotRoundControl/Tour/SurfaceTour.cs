@@ -47,7 +47,7 @@ internal sealed partial class SurfaceTour
         internal readonly string UserId;
         internal readonly string Key;
         internal readonly float ReadyAt = Now + 3;
-        internal readonly TourPlace Place = new();
+        internal TourPlace Place { get; init; } = new();
         internal int Lane => Place.Seat;
         internal RoleTypeId? Assigning;
         internal bool? PreviousGodMode;
@@ -167,6 +167,23 @@ internal sealed partial class SurfaceTour
         if (!Eligible(player) && !(group.TryGetValue(player.ReferenceHub, out var explorer)
             && ReferenceEquals(explorer.Player, player) && explorer.Valid)) return false;
         var current = waiting.FirstOrDefault(v => ReferenceEquals(v.Player, player));
+        if (action == "explore")
+        {
+            if (current != null)
+            {
+                current.PracticeOnly = false;
+                response = "已选择地表自由探索。";
+                return true;
+            }
+            if (group.TryGetValue(player.ReferenceHub, out var visitor))
+            {
+                response = "正在转服，请稍候。";
+                if (!ReferenceEquals(visitor.Player, player) || !visitor.Valid || visitor.Joining) return false;
+                visitor.ExploreRequested = true;
+                response = "即将返回地表 A 门。按左 Alt 飞行。";
+                return true;
+            }
+        }
         if (action == "pair")
         {
             response = "请先用 .tour 953 进入展厅。";
@@ -434,20 +451,25 @@ internal sealed partial class SurfaceTour
                 continue;
             }
             waiting.Remove(visitor);
-            group.Add(visitor.Hub, visitor);
             admitted++;
-            try
-            {
-                visitor.Route.Prepare(visitor.Lane);
-                visitor.Voice.Open();
-                Begin(visitor);
-                replayAfter[visitor.UserId] = Now + 90;
-            }
-            catch (Exception ex)
-            {
-                Logger.Error("[SurfaceTour] Admission failed: " + ex);
-                Release(visitor, true);
-            }
+            StartVisit(visitor);
+        }
+    }
+
+    private void StartVisit(Visitor visitor)
+    {
+        group.Add(visitor.Hub, visitor);
+        try
+        {
+            visitor.Route.Prepare(visitor.Lane);
+            visitor.Voice.Open();
+            Begin(visitor);
+            replayAfter[visitor.UserId] = Now + 90;
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("[SurfaceTour] Admission failed: " + ex);
+            Release(visitor, true);
         }
     }
 }

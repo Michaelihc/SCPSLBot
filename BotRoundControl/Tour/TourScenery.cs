@@ -71,6 +71,21 @@ internal class TourScenery
         light.Spawn();
     }
 
+    protected void SurfaceExit(Vector3 exit, Action<Player, Vector3> select)
+    {
+        Color blue = new Color32(65, 158, 255, 255);
+        Block(exit, new(0.94f, 2.06f, 0.6f), Slate);
+        Block(exit + new Vector3(0, 0, -0.31f), new(0.88f, 1.94f, 0.04f), blue, false);
+        Block(exit + new Vector3(0, 0.35f, -0.35f), new(0.09f, 0.62f, 0.04f), Color.white, false);
+        foreach (int side in new[] { -1, 1 })
+            Block(exit + new Vector3(0.14f * side, 0.56f, -0.35f), new(0.09f, 0.45f, 0.04f),
+                Color.white, false, side * 45);
+        Sign(exit + new Vector3(0, -0.15f, -0.37f), 0.16f, "返回地表");
+        Sign(exit + new Vector3(0, -0.42f, -0.37f), 0.13f, "按住 E");
+        Vector3 control = exit + Vector3.back * 0.41f;
+        Button(control, new(0.96f, 1.98f, 0.12f), 0.75f, player => select(player, Origin + control));
+    }
+
     protected void Sign(Vector3 local, float scale, string text, float yaw = 0)
     {
         var label = TextToy.Get(ToyFactory.Create<AdminToys.TextToy>(Origin + local, Quaternion.Euler(0, yaw, 0), Vector3.one * scale));

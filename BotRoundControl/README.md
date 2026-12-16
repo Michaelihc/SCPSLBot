@@ -75,6 +75,9 @@ Use the default game bindings shown in the prompts or your rebound equivalents.
   Repeat the grapple with a second guard and choose Kill before time runs out.
 - The demonstration and targets use native dummies. Practice replenishes Essence. Only you hear your
   guide. A missed attack or expired curse gives you another attempt.
+- Hold E on the blue arrow between the gold stations to return to Gate A.
+  Look for the same arrow on the left at the start of the solo lane or on either practice room panel.
+  From any lesson, enter `.tour explore` to resume Surface exploration and use Left Alt to fly.
 - Use `.tour retry` to return to the current checkpoint, `.tour skip` to opt out,
   `.tour` to replay, or `.tour 953` to go straight to the gallery. The gallery shortcut
   leaves first-join completion unchanged. Joining replaces your loadout and exiting
