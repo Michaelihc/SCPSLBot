@@ -67,6 +67,64 @@ namespace SCPSLBot.AI
         public static bool DespawnBot(ReferenceHub hub)
             => BotManager.Instance.DespawnBot(hub);
 
+        /// <summary>
+        /// Fights from a post with the bot's own combat AI: it picks targets, aims, strafes, reloads
+        /// and chases as usual, but combat movement stays within <paramref name="leash"/> metres of
+        /// <paramref name="post"/>, and with no target it walks back to the post and looks toward
+        /// <paramref name="facing"/>. Ends any order (an engaged bot is not passive) and lasts until
+        /// <see cref="Disengage"/>, a new order, a role change or despawn.
+        /// </summary>
+        public static bool Engage(ReferenceHub hub, Vector3 post, float leash = 6f, Vector3? facing = null)
+            => BotManager.Instance.Engage(hub, post, leash, facing);
+
+        /// <summary>Drops the post; the bot returns to its normal AI.</summary>
+        public static bool Disengage(ReferenceHub hub)
+            => BotManager.Instance.Disengage(hub);
+
+        /// <summary>
+        /// Makes the bot fight <paramref name="target"/> whenever it is hostile, in range and in
+        /// sight, ahead of nearer enemies; otherwise it fights as usual. Null clears it. Cleared
+        /// automatically when the target dies.
+        /// </summary>
+        public static bool SetPreferredTarget(ReferenceHub hub, ReferenceHub target)
+            => BotManager.Instance.SetPreferredTarget(hub, target);
+
+        /// <summary>
+        /// The player the bot's own combat AI is fighting right now (or last chased), if any: lets a
+        /// directing plugin react to the fight it shaped. Read-only; it never changes the bot.
+        /// </summary>
+        public static bool TryGetCombatTarget(ReferenceHub hub, out ReferenceHub target)
+            => BotManager.Instance.TryGetCombatTarget(hub, out target);
+
+        /// <summary>
+        /// How many AI updates the bot has run so far (one per pass of the bot runner). Sample it twice
+        /// to measure the bot's think rate. Read-only.
+        /// </summary>
+        public static bool TryGetThinkCount(ReferenceHub hub, out long count)
+            => BotManager.Instance.TryGetThinkCount(hub, out count);
+
+        /// <summary>
+        /// Takes out a carried item for up to <paramref name="seconds"/> without stopping combat: the
+        /// bot keeps moving and tracking its target but holds fire and does not switch back to its
+        /// firearm until <see cref="EndItemUse"/> or the time runs out. Using the item (a native
+        /// action, a plugin ability) is the caller's job. False if the item is not carried or the
+        /// hands are busy (a keycard at a door).
+        /// </summary>
+        public static bool UseItem(ReferenceHub hub, ushort itemSerial, float seconds)
+            => BotManager.Instance.UseItem(hub, itemSerial, seconds);
+
+        /// <summary>Gives the hands back to combat (it re-equips its firearm) and ends any <see cref="AimAt(ReferenceHub, Vector3, float)"/>.</summary>
+        public static bool EndItemUse(ReferenceHub hub)
+            => BotManager.Instance.EndItemUse(hub);
+
+        /// <summary>Turns the bot's view toward a point for <paramref name="seconds"/> at its normal turn rate; movement is unchanged.</summary>
+        public static bool AimAt(ReferenceHub hub, Vector3 point, float seconds)
+            => BotManager.Instance.AimAt(hub, point, null, seconds);
+
+        /// <summary>Turns the bot's view toward a player's body (followed as it moves) for <paramref name="seconds"/>.</summary>
+        public static bool AimAt(ReferenceHub hub, ReferenceHub target, float seconds)
+            => BotManager.Instance.AimAt(hub, default, target, seconds);
+
         private static string Format(Vector3 value)
             => $"({value.x:F2},{value.y:F2},{value.z:F2})";
     }
