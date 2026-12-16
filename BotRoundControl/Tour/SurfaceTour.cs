@@ -452,11 +452,11 @@ internal sealed partial class SurfaceTour
             }
             waiting.Remove(visitor);
             admitted++;
-            StartVisit(visitor);
+            StartVisit(visitor, admission: true);
         }
     }
 
-    private void StartVisit(Visitor visitor)
+    private void StartVisit(Visitor visitor, bool admission)
     {
         group.Add(visitor.Hub, visitor);
         try
@@ -464,7 +464,7 @@ internal sealed partial class SurfaceTour
             visitor.Route.Prepare(visitor.Lane);
             visitor.Voice.Open();
             Begin(visitor);
-            replayAfter[visitor.UserId] = Now + 90;
+            if (admission) replayAfter[visitor.UserId] = Now + 90;
         }
         catch (Exception ex)
         {

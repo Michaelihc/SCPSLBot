@@ -102,7 +102,7 @@ internal sealed partial class SurfaceTour
                 Release(v, false);
                 v.Place.LeavePractice();
                 // Finishing replaces the visit timer with a short transfer countdown.
-                StartVisit(new Visitor(player) { Place = v.Place, Deadline = v.Step == Lesson.Finish ? 0 : v.Deadline });
+                StartVisit(new Visitor(player) { Place = v.Place, Deadline = v.Step == Lesson.Finish ? 0 : v.Deadline }, admission: false);
                 return;
             }
         }

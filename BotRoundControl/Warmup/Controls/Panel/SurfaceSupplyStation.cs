@@ -113,7 +113,7 @@ internal sealed class SurfaceSupplyStation : SupplyShelf
         Sign(new(-0.13f, 2.32f, 0), 0.33f, "<color=#69F9DB>补给站</color>   /   按住 E 领取", 90);
         Sign(new(-0.13f, 2.32f, 1.64f), 0.23f, "<color=#FFCF74>← 人机战区</color>", 90);
         Sign(new(-0.13f, 2.32f, -1.64f), 0.23f, "<color=#83D4FF>A1 安全区</color>", 90);
-        Sign(new(-0.13f, 2.94f, 0), 0.29f, "<color=#89CFFF>↑ 地表飞行  ·  输入 .tour explore</color>", 90);
+        Sign(new(-0.13f, 2.01f, 0), 0.18f, "<color=#89CFFF>↑ 地表飞行  .tour explore</color>", 90);
         Block(new(-Depth, 0.04f, 0), new(0.06f, 0.035f, 2 * HalfWidth * Mathf.Sqrt(1 + Grade * Grade)),
             Teal, false, pitch: -Mathf.Atan(Grade) * Mathf.Rad2Deg);
         foreach (float z in new[] { -HalfWidth, HalfWidth })
