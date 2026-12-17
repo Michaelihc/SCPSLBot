@@ -215,14 +215,11 @@ internal sealed class LabApiExactRoleChangeExecutor : IExactRoleChangeExecutor
         RoleTypeId originalRole = native.Role;
         Vector3 originalPosition = native.Position;
         Vector2 originalLookRotation = native.LookRotation;
-        RoleChangeReason reason = surface == RoleControlSurface.AdminForce
-            ? RoleChangeReason.RemoteAdmin
-            : RoleChangeReason.Respawn;
 
         try
         {
             // The anchor has already been resolved. Disable native random placement but retain inventory.
-            native.SetRole(exactRole, reason, RoleIntro.Flags(RoleSpawnFlags.AssignInventory, IntroIntent.Hidden));
+            native.SetRole(exactRole, RoleChangeReason.RemoteAdmin, RoleIntro.Flags(RoleSpawnFlags.AssignInventory, IntroIntent.Hidden));
             if (native.IsDestroyed)
             {
                 return ExactRoleChangeExecutionResult.Failed;

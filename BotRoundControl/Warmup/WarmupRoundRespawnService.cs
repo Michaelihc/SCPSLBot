@@ -214,7 +214,9 @@ namespace SCPSLBot.Warmup
             SpectatorRespawnSource source = observation.Source;
             try
             {
-                player.SetRole(requestedRole, RoleChangeReason.Respawn, RoleIntro.Flags(RoleSpawnFlags.All, IntroIntent.Hidden));
+                // Respawn starts a 15.0 wave sequence before our arena overrides the spawn point.
+                // Hiding the role intro alone still leaves the client in the helicopter camera.
+                player.SetRole(requestedRole, RoleChangeReason.RemoteAdmin, RoleIntro.Flags(RoleSpawnFlags.All, IntroIntent.Hidden));
             }
             catch (Exception exception)
             {
