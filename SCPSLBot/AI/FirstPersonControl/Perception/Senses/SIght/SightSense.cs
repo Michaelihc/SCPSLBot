@@ -1,5 +1,4 @@
 using MEC;
-using SCPSLBot.Components;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -9,7 +8,7 @@ using UnityEngine;
 
 namespace SCPSLBot.AI.FirstPersonControl.Perception.Senses.Sight
 {
-    internal abstract class SightSense<TComponent> : SightSense, ISense where TComponent : Component
+    internal abstract class SightSense<TComponent> : SightSense, IColliderSense where TComponent : Component
     {
         private readonly struct TrackedCollider
         {
@@ -26,6 +25,7 @@ namespace SCPSLBot.AI.FirstPersonControl.Perception.Senses.Sight
         public HashSet<TComponent> ComponentsWithinSight { get; } = new();
 
         protected abstract LayerMask LayerMask { get; }
+        public int CandidateLayers => LayerMask;
 
         // Collider position is mutable state, not identity. Keying the old dictionary by
         // (instance id, bounds center) meant moving colliders could never be removed on exit.
@@ -46,7 +46,7 @@ namespace SCPSLBot.AI.FirstPersonControl.Perception.Senses.Sight
             TrackCollider(triggeringCollider, component);
         }
 
-        protected virtual void RemoveColliderDatas(Collider triggeringCollider, TComponent component)
+        public virtual void ProcessExit(Collider triggeringCollider)
         {
             UntrackCollider(triggeringCollider);
         }
@@ -82,9 +82,7 @@ namespace SCPSLBot.AI.FirstPersonControl.Perception.Senses.Sight
 
         public void ProcessEnter(Collider triggeringCollider)
         {
-            if (IsDisposed
-                || triggeringCollider == null
-                || (LayerMask & (1 << triggeringCollider.gameObject.layer)) == 0)
+            if (IsDisposed || triggeringCollider == null)
             {
                 return;
             }
@@ -96,54 +94,23 @@ namespace SCPSLBot.AI.FirstPersonControl.Perception.Senses.Sight
             }
         }
 
-        public void ProcessExit(Collider triggeringCollider)
+        private int raycastCount;
+        private int[] raycastColliderIds = Array.Empty<int>();
+
+        public JobHandle? ScheduleSight()
         {
-            if (IsDisposed || triggeringCollider == null)
-            {
-                return;
-            }
+            CompleteScheduledJob();
+            raycastCount = 0;
+            if (IsDisposed || trackedColliders.Count == 0)
+                return null;
 
-            // Always attempt removal. A collider can change layer or lose its component before
-            // Unity delivers OnTriggerExit, and either used to leave a permanent candidate behind.
-            RemoveColliderDatas(triggeringCollider, GetComponent(triggeringCollider));
-        }
+            EnsureRaycastBufferCapacity(trackedColliders.Count);
+            if (raycastColliderIds.Length < trackedColliders.Count)
+                Array.Resize(ref raycastColliderIds, raycastCommandsBuffer.Length);
 
-        public IEnumerator<JobHandle> ProcessSensibility()
-        {
-            if (IsDisposed)
-            {
-                yield break;
-            }
-
-            try
-            {
-                RefreshAndPruneTrackedColliders();
-                if (trackedColliders.Count == 0)
-                {
-                    ComponentsWithinSight.Clear();
-                    yield break;
-                }
-
-                yield return ScheduleWithinFov(trackedColliders.Values);
-                CompleteScheduledJob();
-
-                var raycastCount = NumRaycasts;
-                if (raycastCount > 0)
-                {
-                    yield return ScheduleRaycasts(raycastCount);
-                    CompleteScheduledJob();
-                }
-
-                UpdateComponentsWithinSight(raycastCount);
-            }
-            finally
-            {
-                CompleteScheduledJob();
-            }
-        }
-
-        private void RefreshAndPruneTrackedColliders()
-        {
+            var origin = BotPlayer.CameraPosition;
+            var forward = BotPlayer.CameraForward;
+            var query = new QueryParameters(CollisionLayerMask);
             staleColliderIds.Clear();
             foreach (var entry in trackedColliders)
             {
@@ -151,61 +118,32 @@ namespace SCPSLBot.AI.FirstPersonControl.Perception.Senses.Sight
                 if (candidate.Collider == null || candidate.Component == null)
                 {
                     staleColliderIds.Add(entry.Key);
+                    continue;
                 }
+
+                // Unity bounds are read on the main thread. Compact the forward hemisphere
+                // right here so the only work submitted to workers is the physics query.
+                var offset = candidate.Collider.bounds.center - origin;
+                if (Vector3.Dot(forward, offset) < 0f || offset.sqrMagnitude < 0.0001f)
+                    continue;
+
+                var distance = offset.magnitude;
+                raycastColliderIds[raycastCount] = entry.Key;
+                raycastCommandsBuffer[raycastCount++] = new RaycastCommand(origin, offset / distance, query, distance);
             }
 
-            foreach (var instanceId in staleColliderIds)
-            {
-                if (trackedColliders.Remove(instanceId))
-                {
-                    AdjustTrackedColliderCount(-1);
-                }
-            }
+            foreach (var id in staleColliderIds)
+                trackedColliders.Remove(id);
+            AdjustTrackedColliderCount(-staleColliderIds.Count);
+
+            return raycastCount == 0 ? (JobHandle?)null : ScheduleRaycasts(raycastCount);
         }
 
-        private JobHandle ScheduleWithinFov(ICollection<TrackedCollider> candidates)
+        public void ReadSightResults()
         {
-            EnsureRaycastBufferCapacity(candidates.Count);
-
-            var colliderIndex = 0;
-            foreach (var candidate in candidates)
-            {
-                colliderDatasBuffer[colliderIndex] = new ColliderData(
-                    candidate.Collider.GetInstanceID(),
-                    candidate.Collider.bounds.center);
-                colliderIndex++;
-            }
-
-            var withinFovJob = new WithinFovJob
-            {
-                Origin = BotPlayer.CameraPosition,
-                Direction = BotPlayer.CameraForward,
-                ColliderDatas = colliderDatasBuffer,
-                IsWithinFov = withinFovResultsBuffer,
-            };
-
-            var withinFovHandle = withinFovJob.ScheduleParallel(colliderIndex, 8, default);
-            var filterWithinFovJob = new FilterWithinFovResultsJob
-            {
-                CameraPosition = BotPlayer.CameraPosition,
-                ColliderDatas = colliderDatasBuffer,
-                IsWithinFov = withinFovResultsBuffer,
-                CollisionMask = CollisionLayerMask,
-                ColliderCount = colliderIndex,
-                RaycastCommands = raycastCommandsBuffer,
-                WithinFovColliderDatas = withinFovColliderDatasBuffer,
-                NumRaycasts = numRaycastsBuffer,
-            };
-
-            try
-            {
-                return TrackJob(filterWithinFovJob.Schedule(withinFovHandle));
-            }
-            catch
-            {
-                withinFovHandle.Complete();
-                throw;
-            }
+            CompleteScheduledJob();
+            if (!IsDisposed)
+                UpdateComponentsWithinSight(raycastCount);
         }
 
         private JobHandle ScheduleRaycasts(int raycastCount)
@@ -225,10 +163,10 @@ namespace SCPSLBot.AI.FirstPersonControl.Perception.Senses.Sight
             ComponentsWithinSight.Clear();
             for (var raycastIndex = 0; raycastIndex < raycastCount; raycastIndex++)
             {
-                var colliderData = withinFovColliderDatasBuffer[raycastIndex];
+                var colliderId = raycastColliderIds[raycastIndex];
                 var hit = raycastResultsBuffer[raycastIndex * MaxHitsPerRaycast];
-                if (hit.colliderInstanceID == colliderData.InstanceId
-                    && trackedColliders.TryGetValue(colliderData.InstanceId, out var candidate)
+                if (hit.colliderInstanceID == colliderId
+                    && trackedColliders.TryGetValue(colliderId, out var candidate)
                     && candidate.Component != null)
                 {
                     ComponentsWithinSight.Add(candidate.Component);
@@ -236,8 +174,11 @@ namespace SCPSLBot.AI.FirstPersonControl.Perception.Senses.Sight
             }
         }
 
-        protected override void DisposeManagedResources()
+        protected override void DisposeManagedResources() => ClearCandidates();
+
+        public void ClearCandidates()
         {
+            raycastCount = 0;
             AdjustTrackedColliderCount(-trackedColliders.Count);
             trackedColliders.Clear();
             staleColliderIds.Clear();
@@ -253,10 +194,6 @@ namespace SCPSLBot.AI.FirstPersonControl.Perception.Senses.Sight
         protected static readonly LayerMask CollisionLayerMask =
             LayerMask.GetMask("Default", "Door", "InteractableNoPlayerCollision", "Glass");
 
-        protected NativeArray<ColliderData> colliderDatasBuffer;
-        protected NativeArray<bool> withinFovResultsBuffer;
-        protected NativeArray<ColliderData> withinFovColliderDatasBuffer;
-        protected NativeArray<int> numRaycastsBuffer;
         protected NativeArray<RaycastCommand> raycastCommandsBuffer;
         protected NativeArray<RaycastHit> raycastResultsBuffer;
 
@@ -297,7 +234,6 @@ namespace SCPSLBot.AI.FirstPersonControl.Perception.Senses.Sight
 
         protected FpcBotPlayer BotPlayer { get; }
         protected bool IsDisposed => isDisposed || isDisposing;
-        protected int NumRaycasts => numRaycastsBuffer.IsCreated ? numRaycastsBuffer[0] : 0;
 
         internal static SightSenseDiagnostics Diagnostics => new(
             Volatile.Read(ref activeSenseCount),
@@ -411,14 +347,6 @@ namespace SCPSLBot.AI.FirstPersonControl.Perception.Senses.Sight
 
             var currentCapacity = raycastCommandsBuffer.IsCreated ? raycastCommandsBuffer.Length : 0;
             var buffersAreComplete = currentCapacity > 0
-                                     && colliderDatasBuffer.IsCreated
-                                     && colliderDatasBuffer.Length == currentCapacity
-                                     && withinFovResultsBuffer.IsCreated
-                                     && withinFovResultsBuffer.Length == currentCapacity
-                                     && withinFovColliderDatasBuffer.IsCreated
-                                     && withinFovColliderDatasBuffer.Length == currentCapacity
-                                     && numRaycastsBuffer.IsCreated
-                                     && numRaycastsBuffer.Length == 1
                                      && raycastResultsBuffer.IsCreated
                                      && raycastResultsBuffer.Length == currentCapacity * MaxHitsPerRaycast;
             if (buffersAreComplete && currentCapacity >= requiredCapacity)
@@ -433,36 +361,20 @@ namespace SCPSLBot.AI.FirstPersonControl.Perception.Senses.Sight
                 throw new InvalidOperationException("Failed to release the previous sight buffers before resizing.");
             }
 
-            NativeArray<ColliderData> newColliderDatas = default;
-            NativeArray<bool> newWithinFovResults = default;
-            NativeArray<ColliderData> newWithinFovColliderDatas = default;
-            NativeArray<int> newNumRaycasts = default;
             NativeArray<RaycastCommand> newRaycastCommands = default;
             NativeArray<RaycastHit> newRaycastResults = default;
             try
             {
-                newColliderDatas = new NativeArray<ColliderData>(newCapacity, Allocator.Persistent);
-                newWithinFovResults = new NativeArray<bool>(newCapacity, Allocator.Persistent);
-                newWithinFovColliderDatas = new NativeArray<ColliderData>(newCapacity, Allocator.Persistent);
-                newNumRaycasts = new NativeArray<int>(1, Allocator.Persistent);
                 newRaycastCommands = new NativeArray<RaycastCommand>(newCapacity, Allocator.Persistent);
                 newRaycastResults = new NativeArray<RaycastHit>(newCapacity * MaxHitsPerRaycast, Allocator.Persistent);
             }
             catch
             {
-                TryDisposeNativeArray(ref newColliderDatas);
-                TryDisposeNativeArray(ref newWithinFovResults);
-                TryDisposeNativeArray(ref newWithinFovColliderDatas);
-                TryDisposeNativeArray(ref newNumRaycasts);
                 TryDisposeNativeArray(ref newRaycastCommands);
                 TryDisposeNativeArray(ref newRaycastResults);
                 throw;
             }
 
-            colliderDatasBuffer = newColliderDatas;
-            withinFovResultsBuffer = newWithinFovResults;
-            withinFovColliderDatasBuffer = newWithinFovColliderDatas;
-            numRaycastsBuffer = newNumRaycasts;
             raycastCommandsBuffer = newRaycastCommands;
             raycastResultsBuffer = newRaycastResults;
             Interlocked.Add(ref totalRaycastCapacity, newCapacity);
@@ -729,11 +641,7 @@ namespace SCPSLBot.AI.FirstPersonControl.Perception.Senses.Sight
         private bool DisposeNativeBuffers()
         {
             var releasedCapacity = raycastCommandsBuffer.IsCreated ? raycastCommandsBuffer.Length : 0;
-            var success = TryDisposeNativeArray(ref colliderDatasBuffer)
-                          & TryDisposeNativeArray(ref withinFovResultsBuffer)
-                          & TryDisposeNativeArray(ref withinFovColliderDatasBuffer)
-                          & TryDisposeNativeArray(ref numRaycastsBuffer)
-                          & TryDisposeNativeArray(ref raycastCommandsBuffer)
+            var success = TryDisposeNativeArray(ref raycastCommandsBuffer)
                           & TryDisposeNativeArray(ref raycastResultsBuffer);
             var remainingCapacity = raycastCommandsBuffer.IsCreated ? raycastCommandsBuffer.Length : 0;
             if (releasedCapacity != remainingCapacity)

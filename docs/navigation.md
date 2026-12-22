@@ -55,7 +55,7 @@ Keeping the navmesh current:
   up to 600 s) and immediately after admin toys, room connectors or breakable doors change. The
   first three passes after a map load run at most 5 s apart. Each pass is a main-thread scan of every
   source, so a longer interval trades slower pickup of geometry changes that fire no event for fewer
-  hitches. Changed tiles rebuild asynchronously. While no bot exists the periodic re-scan is skipped;
+  hitches. Changed tiles rebuild asynchronously in small groups, covering both the old and new locations of moved geometry. Bots use the last complete room index while the replacement is sampled across frames. While no bot exists the periodic re-scan is skipped;
   the next pass after a bot appears catches up.
 - When a bot reports a blocked crossing, that spot is carved out for
   `navigation.blocked_crossing_seconds` (45 s).

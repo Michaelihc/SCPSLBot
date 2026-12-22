@@ -1,11 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.Serialization;
 using StatsBots.Config;
 
 namespace StatsBots.Core;
 
 /// <summary>Combat totals. Persisted values are exponentially decayed toward zero over time.</summary>
-internal readonly record struct SkillSample(double Kills, double Deaths, double Hits, double Shots, double CombatSeconds)
+[DataContract]
+internal readonly record struct SkillSample(
+    [property: DataMember(IsRequired = true)] double Kills, [property: DataMember(IsRequired = true)] double Deaths,
+    [property: DataMember(IsRequired = true)] double Hits, [property: DataMember(IsRequired = true)] double Shots,
+    [property: DataMember(IsRequired = true)] double CombatSeconds)
 {
     public SkillSample Add(SkillSample other)
         => new(Kills + other.Kills, Deaths + other.Deaths, Hits + other.Hits, Shots + other.Shots, CombatSeconds + other.CombatSeconds);

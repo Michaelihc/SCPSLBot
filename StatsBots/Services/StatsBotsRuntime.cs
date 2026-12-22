@@ -47,9 +47,9 @@ internal sealed class StatsBotsRuntime
     private bool _enabled;
 
     public StatsBotsRuntime(StatsBotsConfig config, StatsSystemAdapter stats, ScpslBotAdapter bots, IHintDisplayProvider hints,
-        Localization text, PlayerPreferences preferences)
+        Localization text, PlayerPreferences preferences, SeasonLadder? season)
     {
-        _skill = new SkillTracker(config.SkillRating, stats, bots, IsAuthenticatedReal);
+        _skill = new SkillTracker(config.SkillRating, stats, bots, IsAuthenticatedReal, season);
         _config = config;
         _stats = stats;
         _bots = bots;
@@ -75,7 +75,7 @@ internal sealed class StatsBotsRuntime
         ServerEvents.RoundStarted += OnRoundStarted;
         ServerEvents.RoundRestarted += OnRoundRestarted;
         _skill.Enable();
-        foreach (Player player in Player.ReadyList.Where(IsAuthenticatedReal)) AddSession(player);
+        foreach (Player player in Player.ReadyList) AddSession(player);
         _loop = Timing.RunCoroutine(Run());
     }
 
@@ -335,7 +335,7 @@ internal sealed class StatsBotsRuntime
                 ? Localization.EscapeRichText(ShortLabel(_text.Chinese(player) ? selected!.Chinese : selected!.English, 8))
                 : "—";
             string targets = _bots.LiveBotCount.HasValue ? Compact(_bots.LiveBotCount.Value) : "--";
-            string skill = SkillLabel(player, record);
+            string skill = SkillLabel(player);
             hero = _text.Pick(player,
                 $"<color=#4fcbff>{tierShort}</color> · <color=#e7ecf3>{titleShort}</color> · {progress}{skill}\nK{Compact(record.Counter(StatsKeys.BotKills))} D{Compact(record.Counter(StatsKeys.BotDeaths))} · S{Compact(record.Counter(StatsKeys.CurrentStreak))}/{Compact(record.Counter(StatsKeys.BestStreak))} · B{targets} · {difficulty}",
                 $"<color=#4fcbff>{tierShort}</color> · <color=#e7ecf3>{titleShort}</color> · {progress}{skill}\n杀{Compact(record.Counter(StatsKeys.BotKills))} 死{Compact(record.Counter(StatsKeys.BotDeaths))} · 连{Compact(record.Counter(StatsKeys.CurrentStreak))}/{Compact(record.Counter(StatsKeys.BestStreak))} · {targets}机 · {difficulty}");
@@ -371,6 +371,8 @@ internal sealed class StatsBotsRuntime
 
     private void AddSession(Player player)
     {
+        if (player.DoNotTrack && AuthenticatedIdentity.TryNormalize(player.UserId, out string privateId))
+            _skill.Season?.Forget(privateId);
         if (!IsAuthenticatedReal(player)) return;
         double now = NowSeconds;
         _joinedAt[player.ReferenceHub] = now;
@@ -544,17 +546,60 @@ internal sealed class StatsBotsRuntime
         };
     }
 
-    private string SkillLabel(Player player, StatsRecord record)
+    public bool SeasonRank(string userId, Player? viewer, out string response)
     {
-        if (!_skill.Enabled) return string.Empty;
-        SkillResult skill = _skill.Evaluate(player, record);
+        if (_skill.Season == null || !AuthenticatedIdentity.TryNormalize(userId, out userId)
+            || (viewer != null && !IsAuthenticatedReal(viewer)))
+        {
+            response = _text.Pick(viewer, "Season rating unavailable.", "赛季评分不可用。");
+            return false;
+        }
+        SkillSample sample = _skill.SeasonSample(userId, Player.Get(userId));
+        SkillResult skill = SeasonCurve.Evaluate(sample);
+        bool cn = viewer != null && _text.Chinese(viewer);
+        string prefix = cn ? $"热身赛季 {_skill.Season.Number}" : $"Warmup season {_skill.Season.Number}";
+        if (skill.Ranked)
+            response = $"{prefix} · {SeasonCurve.Tier(skill.Rating, cn)} {skill.Rating}";
+        else
+        {
+            int shots = (int)Math.Min(100, sample.Shots);
+            int events = (int)Math.Min(15, sample.Kills + sample.Deaths);
+            response = cn ? $"{prefix} · 定级中 · 射击 {shots}/100 · 击杀与死亡 {events}/15"
+                : $"{prefix} · Placement · shots {shots}/100 · kills + deaths {events}/15";
+        }
+        return true;
+    }
+
+    public bool SeasonTop(Player? viewer, out string response)
+    {
+        if (_skill.Season == null)
+        {
+            response = _text.Pick(viewer, "Season standings unavailable.", "赛季排行榜不可用。");
+            return false;
+        }
+        bool cn = viewer != null && _text.Chinese(viewer);
+        var rows = _skill.Season.Standings(SkillTracker.NowUnix);
+        var lines = new List<string> { cn ? $"热身赛季 {_skill.Season.Number} · 前十名" : $"Warmup season {_skill.Season.Number} · Top 10" };
+        foreach (var row in rows.Take(10))
+        {
+            string name = Localization.EscapeRichText(new string(row.Name.Where(c => !char.IsControl(c)).Take(32).ToArray()));
+            lines.Add($"#{row.Place}  {name}  ·  {SeasonCurve.Tier(row.Rating, cn)} {row.Rating}");
+        }
+        if (rows.Count == 0) lines.Add(cn ? "暂无已定级玩家。" : "No placed players yet.");
+        response = string.Join("\n", lines);
+        return true;
+    }
+
+    private string SkillLabel(Player player)
+    {
+        if (_skill.Season == null) return string.Empty;
+        SkillResult skill = SeasonCurve.Evaluate(_skill.SeasonSample(player.UserId, player));
         if (!skill.Ranked)
         {
             int percent = (int)Math.Floor(skill.PlacementProgress * 100d);
             return _text.Pick(player, $" · <color=#b89cff>PLACE {percent}%</color>", $" · <color=#b89cff>定级 {percent}%</color>");
         }
-        TierConfig rank = _skill.Rank(skill);
-        string label = Localization.EscapeRichText(ShortLabel(_text.Chinese(player) ? rank.Chinese : rank.English, 8));
+        string label = SeasonCurve.Tier(skill.Rating, _text.Chinese(player));
         return $" · <color=#b89cff>{label} {skill.Rating.ToString(CultureInfo.InvariantCulture)}</color>";
     }
 
