@@ -6,6 +6,7 @@ using PlayerRoles;
 using PlayerRoles.FirstPersonControl.NetworkMessages;
 using System.Collections;
 using System.Reflection;
+using UnityEngine;
 
 namespace SCPSLBot.AI
 {
@@ -17,6 +18,10 @@ namespace SCPSLBot.AI
         private static readonly MethodInfo SortedHandlers = VisibilityListeners == null
             ? null : AccessTools.PropertyGetter(VisibilityListeners.FieldType, "SortedHandlers");
         private static readonly FieldInfo RoleSyncListeners = AccessTools.Field(typeof(FpcServerPositionDistributor), "_roleSyncEvent");
+
+        // Every bot's message is written in the same frame; read the handler lists once for all of them.
+        private static int _listenersFrame = -1;
+        private static bool _hasVisibilityListeners;
 
         [HarmonyPrefix]
         private static bool Prefix(ReferenceHub receiver, NetworkWriter writer)
@@ -40,6 +45,17 @@ namespace SCPSLBot.AI
         }
 
         private static bool HasVisibilityListeners()
+        {
+            if (_listenersFrame != Time.frameCount)
+            {
+                _listenersFrame = Time.frameCount;
+                _hasVisibilityListeners = ReadVisibilityListeners();
+            }
+
+            return _hasVisibilityListeners;
+        }
+
+        private static bool ReadVisibilityListeners()
         {
             var listeners = VisibilityListeners.GetValue(null);
             if (listeners == null)
