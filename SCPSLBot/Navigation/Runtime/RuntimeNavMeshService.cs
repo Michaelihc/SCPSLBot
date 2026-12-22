@@ -40,7 +40,10 @@ namespace SCPSLBot.Navigation.Runtime
         private readonly List<NavMeshBuildSource> sources = new();
         private readonly NavMeshSourceCollector collector = new();
         private readonly NavMeshLinkRegistry links = new();
-        private readonly RoomNavigationIndex rooms = new();
+        private RoomNavigationIndex rooms = new();
+        private readonly NavMeshSourceChanges changes = new();
+        private readonly List<Bounds> patches = new();
+        private readonly List<NavMeshBuildSource> patchSources = new();
         private readonly BlockedCrossingObstacles obstacles = new();
 
         private NavigationConfig config = new();
@@ -50,9 +53,9 @@ namespace SCPSLBot.Navigation.Runtime
         private Bounds bounds;
         private Bounds facilityBounds;
         private Bounds? customBounds;
-        private ulong sourceHash;
         private AsyncOperation pendingUpdate;
         private bool eventsSubscribed;
+        private bool reconciling;
         private int settlingPasses;
         private float reconcileRequestedAt = float.NegativeInfinity;
         private bool reconcileRequested;
@@ -83,7 +86,7 @@ namespace SCPSLBot.Navigation.Runtime
         public int FallbackFloorRooms => collector.FallbackFloorRooms;
         public int ModifierBoxes => collector.ModifierBoxes;
         public string LastError { get; private set; } = string.Empty;
-        public bool IsReconciling => pendingUpdate != null && !pendingUpdate.isDone;
+        public bool IsReconciling => reconciling || (pendingUpdate != null && !pendingUpdate.isDone);
 
         /// <summary>
         /// Bakes the navmesh for <paramref name="generation"/>. Yields until the asynchronous build
@@ -123,6 +126,7 @@ namespace SCPSLBot.Navigation.Runtime
                 yield return Timing.WaitForOneFrame;
             }
 
+            changes.Commit();
             if (!TryPublish())
             {
                 yield break;
@@ -150,6 +154,7 @@ namespace SCPSLBot.Navigation.Runtime
                     yield return Timing.WaitForOneFrame;
                 }
 
+                changes.Commit();
                 if (!TryIndex())
                 {
                     yield break;
@@ -173,6 +178,7 @@ namespace SCPSLBot.Navigation.Runtime
                 Timing.KillCoroutines(reconcileHandle);
             }
 
+            if (pendingUpdate != null && !pendingUpdate.isDone && data != null) NavMeshBuilder.Cancel(data);
             pendingUpdate = null;
             IsBuilt = false;
             owningGeneration = -1;
@@ -193,11 +199,14 @@ namespace SCPSLBot.Navigation.Runtime
 
             collector.Clear();
             sources.Clear();
-            sourceHash = 0;
+            changes.Clear();
+            patches.Clear();
+            patchSources.Clear();
             SourceCount = 0;
             Triangles = 0;
             Vertices = 0;
             reconcileRequested = false;
+            reconciling = false;
             customBounds = null;
         }
 
@@ -263,6 +272,7 @@ namespace SCPSLBot.Navigation.Runtime
                 facilityBounds = ComputeFacilityBounds();
                 bounds = facilityBounds;
                 if (customBounds.HasValue) bounds.Encapsulate(customBounds.Value);
+                bounds = NavMeshSourceChanges.AlignToGrid(bounds, settings.voxelSize * settings.tileSize * 2);
 
                 var issues = settings.ValidationReport(bounds);
                 if (issues != null && issues.Length > 0)
@@ -289,7 +299,8 @@ namespace SCPSLBot.Navigation.Runtime
         {
             try
             {
-                sourceHash = CollectSources(out var collectMs);
+                long collectMs = CollectSources();
+                changes.CopySources(sources);
                 SourceCount = sources.Count;
                 if (sources.Count == 0)
                 {
@@ -428,103 +439,105 @@ namespace SCPSLBot.Navigation.Runtime
 
                 settlingPasses++;
 
-                var operation = TryStartReconcile(out var changed);
-                if (operation == null)
+                using var update = Reconcile(generation);
+                while (IsBuilt && owningGeneration == generation)
                 {
-                    continue;
-                }
-
-                var started = Time.realtimeSinceStartup;
-                while (!operation.isDone)
-                {
-                    if (Time.realtimeSinceStartup - started > BakeTimeoutSeconds)
+                    bool more;
+                    try { more = update.MoveNext(); }
+                    catch (Exception ex)
                     {
-                        LabLogger.Warn($"[SCPSLBot] NAV_RECONCILE_TIMEOUT generation={generation}");
+                        LabLogger.Warn($"[SCPSLBot] NAV_RECONCILE_FAILED {ex.GetType().Name}: {ex.Message}");
                         break;
                     }
+                    if (!more) break;
+                    yield return update.Current;
+                }
+                reconciling = false;
+            }
+        }
 
+        private long CollectSources()
+        {
+            var timer = Stopwatch.StartNew();
+            var observation = RuntimeNavigationTiming.Begin("SourceCollection", Time.frameCount);
+            try
+            {
+                collector.Collect(facilityBounds, config.KeycardAreaRouting, sources, customBounds);
+                changes.Capture(sources, bounds);
+                return timer.ElapsedMilliseconds;
+            }
+            finally { observation.Complete(sources.Count, changes.Changed); }
+        }
+
+        private IEnumerator<float> Reconcile(int generation)
+        {
+            ReconcileCount++;
+            var observation = RuntimeNavigationTiming.Begin("ReconcileStart", Time.frameCount);
+            float started = Time.realtimeSinceStartup;
+            float blockSize = settings.voxelSize * settings.tileSize * 2;
+            float border = settings.agentRadius + settings.voxelSize * 4;
+            try
+            {
+                LastReconcileMs = CollectSources();
+                if (changes.Changed)
+                    changes.GetPatches(bounds, blockSize, border, patches);
+            }
+            finally { observation.Complete(sources.Count, changes.Changed); }
+            if (!changes.Changed) yield break;
+
+            reconciling = true;
+            SourceCount = sources.Count;
+            ReconcileRebuilds++;
+            LabLogger.Info($"[SCPSLBot] NAV_RECONCILE_START sources={SourceCount} patches={patches.Count} change={changes.Summary}");
+            var patchSettings = settings;
+            patchSettings.preserveTilesOutsideBounds = true;
+            foreach (var patch in patches)
+            {
+                yield return Timing.WaitForOneFrame;
+                var inputBounds = patch;
+                inputBounds.Expand(2 * border);
+                changes.CopySources(patchSources, inputBounds);
+                observation = RuntimeNavigationTiming.Begin("ReconcilePatch", Time.frameCount);
+                try { pendingUpdate = NavMeshBuilder.UpdateNavMeshDataAsync(data, patchSettings, patchSources, patch); }
+                finally { observation.Complete(patchSources.Count, true); }
+                if (pendingUpdate == null) throw new InvalidOperationException("Could not start a tile update");
+                var deadline = Time.realtimeSinceStartup + BakeTimeoutSeconds;
+                while (!pendingUpdate.isDone)
+                {
+                    if (Time.realtimeSinceStartup > deadline)
+                    {
+                        NavMeshBuilder.Cancel(data);
+                        throw new TimeoutException("Navigation tile update timed out");
+                    }
                     yield return Timing.WaitForOneFrame;
                 }
-
-                if (!IsBuilt || owningGeneration != generation)
-                {
-                    yield break;
-                }
-
-                FinishReconcile(started, changed);
-            }
-        }
-
-        private AsyncOperation TryStartReconcile(out bool changed)
-        {
-            changed = false;
-            var observation = RuntimeNavigationTiming.Begin("ReconcileStart", Time.frameCount);
-            try
-            {
-                ReconcileCount++;
-                var hash = CollectSources(out var collectMs);
-                LastReconcileMs = collectMs;
-                if (hash == sourceHash)
-                {
-                    return null;
-                }
-
-                sourceHash = hash;
-                SourceCount = sources.Count;
-                changed = true;
-                ReconcileRebuilds++;
-                LabLogger.Info($"[SCPSLBot] NAV_RECONCILE_START sources={SourceCount} change={collector.LastChangeSummary}");
-                pendingUpdate = NavMeshBuilder.UpdateNavMeshDataAsync(data, settings, sources, bounds);
-                return pendingUpdate;
-            }
-            catch (Exception exception)
-            {
-                LabLogger.Warn($"[SCPSLBot] NAV_RECONCILE_FAILED {exception.GetType().Name}: {exception.Message}");
-                return null;
-            }
-            finally { observation.Complete(sources.Count, changed); }
-        }
-
-        private ulong CollectSources(out long elapsedMilliseconds)
-        {
-            var stopwatch = Stopwatch.StartNew();
-            var observation = RuntimeNavigationTiming.Begin("SourceCollection", Time.frameCount);
-            ulong hash = sourceHash;
-            try
-            {
-                hash = collector.Collect(facilityBounds, config.KeycardAreaRouting, sources, customBounds);
-                return hash;
-            }
-            finally
-            {
-                stopwatch.Stop();
-                elapsedMilliseconds = stopwatch.ElapsedMilliseconds;
-                observation.Complete(sources.Count, hash != sourceHash);
-            }
-        }
-
-        private void FinishReconcile(float started, bool changed)
-        {
-            pendingUpdate = null;
-            if (!changed)
-            {
-                return;
+                pendingUpdate = null;
             }
 
-            var observation = RuntimeNavigationTiming.Begin("ReconcileFinish", Time.frameCount);
+            yield return Timing.WaitForOneFrame;
+            observation = RuntimeNavigationTiming.Begin("ReconcileFinish", Time.frameCount);
             try
             {
                 links.Rebuild(settings.agentTypeID);
                 links.RebuildPassages(settings.agentTypeID);
-                rooms.Rebuild(links);
-                SurfaceGeneration = unchecked(SurfaceGeneration + 1);
-                LabLogger.Info($"[SCPSLBot] NAV_RECONCILED sources={SourceCount} elapsedMs={(Time.realtimeSinceStartup - started) * 1000f:F0} indexMs={rooms.LastRebuildMs} links={links.Count} rooms={rooms.NavigableRooms.Count} surfaceGeneration={SurfaceGeneration}");
             }
-            catch (Exception exception)
+            finally { observation.Complete(sources.Count, true); }
+            var nextRooms = new RoomNavigationIndex();
+            using var indexing = nextRooms.RebuildOverFrames(links);
+            while (true)
             {
-                LabLogger.Warn($"[SCPSLBot] NAV_RECONCILE_FAILED index {exception.GetType().Name}: {exception.Message}");
+                observation = RuntimeNavigationTiming.Begin("ReconcileFinish", Time.frameCount);
+                bool more;
+                try { more = indexing.MoveNext(); }
+                finally { observation.Complete(sources.Count, true); }
+                if (!more) break;
+                yield return indexing.Current;
             }
-            finally { observation.Complete(sources.Count, changed); }
+            if (!IsBuilt || owningGeneration != generation) yield break;
+            rooms = nextRooms;
+            changes.Commit();
+            SurfaceGeneration = unchecked(SurfaceGeneration + 1);
+            LabLogger.Info($"[SCPSLBot] NAV_RECONCILED sources={SourceCount} elapsedMs={(Time.realtimeSinceStartup - started) * 1000f:F0} indexMs={rooms.LastRebuildMs} links={links.Count} rooms={rooms.NavigableRooms.Count} surfaceGeneration={SurfaceGeneration}");
         }
 
         private void Subscribe()

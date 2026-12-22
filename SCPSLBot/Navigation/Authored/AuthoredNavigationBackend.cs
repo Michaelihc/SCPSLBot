@@ -14,6 +14,8 @@ namespace SCPSLBot.Navigation.Authored
     {
         private readonly Dictionary<GameObject, List<Vector3>> roomSamples = new();
         private int roomSamplesVersion = -1;
+        private readonly Dictionary<GameObject, NearestRoomSamples> nearestRooms = new();
+        private int nearestRoomsVersion = -1;
 
         public string Name => "authored";
 
@@ -161,39 +163,72 @@ namespace SCPSLBot.Navigation.Authored
 
         public bool TryGetNearestPoint(Vector3 position, float maxDistance, out Vector3 nearest, out float distance)
         {
+            if (nearestRoomsVersion != TopologyVersion)
+            {
+                nearestRooms.Clear();
+                nearestRoomsVersion = TopologyVersion;
+            }
+
             nearest = Vector3.zero;
             var bestSqr = maxDistance * maxDistance;
             var found = false;
             foreach (var pair in NavigationMesh.LocalMeshesByRoom)
             {
-                var transform = pair.Key.transform;
-                foreach (var cell in pair.Value.Cells)
+                var matrix = pair.Key.transform.localToWorldMatrix;
+                if (!nearestRooms.TryGetValue(pair.Key, out var room) || !room.Matrix.Equals(matrix))
                 {
-                    var center = transform.TransformPoint(cell.CenterPosition);
-                    var centerSqr = (center - position).sqrMagnitude;
-                    if (centerSqr < bestSqr)
-                    {
-                        bestSqr = centerSqr;
-                        nearest = center;
-                        found = true;
-                    }
+                    nearestRooms[pair.Key] = room = new NearestRoomSamples(pair.Value, matrix);
+                }
 
-                    foreach (var vertex in cell.Vertices)
-                    {
-                        var point = transform.TransformPoint(vertex.Position);
-                        var pointSqr = (point - position).sqrMagnitude;
-                        if (pointSqr < bestSqr)
-                        {
-                            bestSqr = pointSqr;
-                            nearest = point;
-                            found = true;
-                        }
-                    }
+                if (room.Bounds.SqrDistance(position) > bestSqr)
+                    continue;
+                foreach (var point in room.Points)
+                {
+                    var sqr = (point - position).sqrMagnitude;
+                    if (!(sqr < bestSqr))
+                        continue;
+                    bestSqr = sqr;
+                    nearest = point;
+                    found = true;
                 }
             }
 
             distance = found ? Mathf.Sqrt(bestSqr) : float.PositiveInfinity;
             return found;
+        }
+
+        private sealed class NearestRoomSamples
+        {
+            public readonly Matrix4x4 Matrix;
+            public readonly Vector3[] Points;
+            public readonly Bounds Bounds;
+
+            public NearestRoomSamples(NavigationMesh mesh, Matrix4x4 matrix)
+            {
+                Matrix = matrix;
+                var points = new List<Vector3>(mesh.Cells.Count + mesh.Vertices.Count);
+                var seen = new HashSet<Vertex>();
+                // Keep first-occurrence order so equidistant points resolve as in the cell walk.
+                foreach (var cell in mesh.Cells)
+                {
+                    if (cell.Vertices.Count == 0)
+                        continue;
+                    points.Add(matrix.MultiplyPoint3x4(cell.CenterPosition));
+                    foreach (var vertex in cell.Vertices)
+                        if (seen.Add(vertex))
+                            points.Add(matrix.MultiplyPoint3x4(vertex.Position));
+                }
+
+                Points = points.ToArray();
+                if (Points.Length == 0)
+                    return;
+                var bounds = new Bounds(Points[0], Vector3.zero);
+                foreach (var point in Points)
+                    bounds.Encapsulate(point);
+                // Allow for float rounding when Bounds converts extrema to center and extents.
+                bounds.Expand(0.01f);
+                Bounds = bounds;
+            }
         }
 
         public string Diagnostics

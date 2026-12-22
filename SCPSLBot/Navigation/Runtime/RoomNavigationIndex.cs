@@ -2,6 +2,8 @@ using Interactables.Interobjects;
 using Interactables.Interobjects.DoorUtils;
 using MapGeneration;
 using MapGeneration.RoomConnectors;
+using MEC;
+using Stopwatch = System.Diagnostics.Stopwatch;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
@@ -57,31 +59,55 @@ namespace SCPSLBot.Navigation.Runtime
 
         public void Rebuild(NavMeshLinkRegistry links)
         {
-            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-            Clear();
-            foreach (var room in RoomIdentifier.AllRoomIdentifiers)
+            using var rebuild = RebuildSteps(links).GetEnumerator();
+            while (rebuild.MoveNext()) { }
+        }
+
+        // The service publishes the replacement index only once it is complete.
+        public IEnumerator<float> RebuildOverFrames(NavMeshLinkRegistry links)
+        {
+            var budget = Stopwatch.StartNew();
+            foreach (var step in RebuildSteps(links))
             {
-                if (room == null || room.Name == RoomName.Pocket)
-                {
-                    continue;
-                }
-
-                var samples = SampleRoom(room);
-                IslandSamples += RemoveIslands(room, samples);
-                if (samples.Count == 0)
-                {
-                    uncoveredRooms.Add(room.gameObject.name);
-                    continue;
-                }
-
-                samplesByRoom[room] = samples;
-                navigableRooms.Add(room);
-                SampleCount += samples.Count;
+                if (budget.Elapsed.TotalMilliseconds < 2.0) continue;
+                yield return Timing.WaitForOneFrame;
+                budget.Restart();
             }
+        }
 
+        private IEnumerable<int> RebuildSteps(NavMeshLinkRegistry links)
+        {
+            Clear();
+            long activeTicks = 0;
+            long started = Stopwatch.GetTimestamp();
+            foreach (var room in new List<RoomIdentifier>(RoomIdentifier.AllRoomIdentifiers))
+            {
+                if (room == null || room.Name == RoomName.Pocket) continue;
+                var samples = new List<Vector3>();
+                foreach (var step in SampleRoom(room, samples))
+                {
+                    activeTicks += Stopwatch.GetTimestamp() - started;
+                    yield return step;
+                    started = Stopwatch.GetTimestamp();
+                }
+                foreach (var step in RemoveIslands(room, samples))
+                {
+                    activeTicks += Stopwatch.GetTimestamp() - started;
+                    yield return step;
+                    started = Stopwatch.GetTimestamp();
+                }
+                if (samples.Count == 0)
+                    uncoveredRooms.Add(room.gameObject.name);
+                else
+                {
+                    samplesByRoom[room] = samples;
+                    navigableRooms.Add(room);
+                    SampleCount += samples.Count;
+                }
+            }
             BuildEntries(links);
-            stopwatch.Stop();
-            LastRebuildMs = stopwatch.ElapsedMilliseconds;
+            activeTicks += Stopwatch.GetTimestamp() - started;
+            LastRebuildMs = activeTicks * 1000 / Stopwatch.Frequency;
         }
 
         /// <summary>
@@ -227,18 +253,18 @@ namespace SCPSLBot.Navigation.Runtime
         // Elevated samples (crate tops, table tops, ledges) are polygons of their own that the
         // builder keeps once they exceed the minimum region area. Only keep the ones a complete
         // path connects to the room's main floor; floor-level samples are trusted as they are.
-        private static int RemoveIslands(RoomIdentifier room, List<Vector3> samples)
+        private IEnumerable<int> RemoveIslands(RoomIdentifier room, List<Vector3> samples)
         {
             if (samples.Count < 2)
             {
-                return 0;
+                yield break;
             }
 
             var hub = FindHub(room, samples);
             var path = new NavMeshPath();
-            var removed = 0;
             for (var index = samples.Count - 1; index >= 0; index--)
             {
+                if ((index & 7) == 0) yield return 0;
                 var sample = samples[index];
                 if (Mathf.Abs(sample.y - hub.y) <= 0.4f)
                 {
@@ -253,10 +279,9 @@ namespace SCPSLBot.Navigation.Runtime
                 }
 
                 samples.RemoveAt(index);
-                removed++;
+                IslandSamples++;
             }
 
-            return removed;
         }
 
         // The hub is the floor-level sample nearest the pivot; a pipe top or ledge nearest the
@@ -330,9 +355,8 @@ namespace SCPSLBot.Navigation.Runtime
             }
         }
 
-        private static List<Vector3> SampleRoom(RoomIdentifier room)
+        private static IEnumerable<int> SampleRoom(RoomIdentifier room, List<Vector3> samples)
         {
-            var samples = new List<Vector3>();
             var bounds = room.WorldspaceBounds;
             if (bounds.size.sqrMagnitude < 1f)
             {
@@ -350,6 +374,7 @@ namespace SCPSLBot.Navigation.Runtime
             {
                 for (var j = 0; j <= rows; j++)
                 {
+                    yield return 0;
                     for (var k = 0; k <= layers; k++)
                     {
                         var probe = new Vector3(
@@ -375,7 +400,6 @@ namespace SCPSLBot.Navigation.Runtime
                 }
             }
 
-            return samples;
         }
 
         private void BuildEntries(NavMeshLinkRegistry links)

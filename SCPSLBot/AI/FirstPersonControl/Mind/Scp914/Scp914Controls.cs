@@ -7,12 +7,12 @@ namespace SCPSLBot.AI.FirstPersonControl.Mind.Scp914
 {
     internal class Scp914Controls : Belief<Scp914KnobSetting?>
     {
-        public Scp914Controls(InteractablesWithinSightSense interactablesSightSense)
+        public Scp914Controls(Scp914ControlsSightSense interactablesSightSense)
         {
-            interactablesSightSense.OnSensedInteractableColliderWithinSight += OnSensedInteractableColliderWithinSight;
+            interactablesSightSense.OnSensedControl += OnSensedControl;
         }
 
-        private void OnSensedInteractableColliderWithinSight(InteractableCollider interactable)
+        private void OnSensedControl(InteractableCollider interactable)
         {
             if (interactable.Target is not Scp914Controller scp914Controller)
             {

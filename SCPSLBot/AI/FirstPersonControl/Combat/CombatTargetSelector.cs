@@ -89,20 +89,18 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
 
             CombatTarget best = null;
             CombatTarget currentVisible = null;
+            float bestDistanceSquared = float.PositiveInfinity;
             foreach (var candidate in CombatWorldSnapshot.Get(Time.time))
             {
-                if (!AreHostile(botHub, candidate))
+                var distanceSquared = (botPosition - candidate.Position).sqrMagnitude;
+                if (distanceSquared > MaxTargetDistance * MaxTargetDistance
+                    || (distanceSquared >= bestDistanceSquared && candidate.Hub != CurrentTarget)
+                    || !AreHostile(botHub, candidate.Hub))
                 {
                     continue;
                 }
 
-                var distance = Vector3.Distance(botPosition, candidate.Position);
-                if (distance > MaxTargetDistance)
-                {
-                    continue;
-                }
-
-                var selection = BuildTarget(candidate.Hub, distance);
+                var selection = BuildTarget(candidate.Hub, Mathf.Sqrt(distanceSquared));
                 if (selection == null)
                 {
                     continue;
@@ -116,6 +114,7 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
                 if (best == null || selection.Distance < best.Distance)
                 {
                     best = selection;
+                    bestDistanceSquared = distanceSquared;
                 }
             }
 
@@ -149,28 +148,21 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
                 return false;
             }
 
-            CombatTarget best = null;
+            ReferenceHub closest = null;
+            float closestSquared = float.PositiveInfinity;
             foreach (var candidate in CombatWorldSnapshot.Get(Time.time))
             {
-                if (!AreHostile(botHub, candidate) || !candidate.IsOnSurface)
+                var distanceSquared = (botPlayer.PlayerPosition - candidate.Position).sqrMagnitude;
+                if (candidate.IsOnSurface && distanceSquared <= SurfaceTargetDistance * SurfaceTargetDistance
+                    && distanceSquared < closestSquared && AreHostile(botHub, candidate.Hub))
                 {
-                    continue;
-                }
-
-                var distance = Vector3.Distance(botPlayer.PlayerPosition, candidate.Position);
-                if (distance > SurfaceTargetDistance)
-                {
-                    continue;
-                }
-
-                var selection = BuildTarget(candidate.Hub, distance, false);
-                if (best == null || selection.Distance < best.Distance)
-                {
-                    best = selection;
+                    closest = candidate.Hub;
+                    closestSquared = distanceSquared;
                 }
             }
 
-            target = best;
+            if (closest != null)
+                target = BuildTarget(closest, Mathf.Sqrt(closestSquared), false);
             return target != null;
         }
 
@@ -259,49 +251,6 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
             }
 
             return candidateTeam != botTeam;
-        }
-
-        private static bool AreHostile(ReferenceHub bot, in CombatWorldEntry candidate)
-        {
-            if (candidate.Hub == bot || !IsCombatTarget(bot) || !IsCombatTarget(candidate.Hub))
-            {
-                return false;
-            }
-
-            if (!BotServerPolicy.AllowsCombat(bot, candidate.Hub))
-            {
-                return false;
-            }
-
-            var currentCandidateRole = candidate.Hub.roleManager.CurrentRole;
-            if (currentCandidateRole.RoleTypeId != candidate.Role || currentCandidateRole.Team != candidate.Team)
-            {
-                return AreHostile(bot, candidate.Hub);
-            }
-
-            var botRole = bot.roleManager.CurrentRole.RoleTypeId;
-            var botTeam = bot.roleManager.CurrentRole.Team;
-            if (botTeam == Team.SCPs)
-            {
-                return candidate.Team != Team.SCPs;
-            }
-
-            if (candidate.Team == Team.SCPs)
-            {
-                return true;
-            }
-
-            if (IsFoundationHumanRole(botRole) && IsFoundationHumanRole(candidate.Role))
-            {
-                return false;
-            }
-
-            if (IsChaosHumanRole(botRole) && IsChaosHumanRole(candidate.Role))
-            {
-                return false;
-            }
-
-            return candidate.Team != botTeam;
         }
 
         public static bool IsOnSurface(Vector3 position)

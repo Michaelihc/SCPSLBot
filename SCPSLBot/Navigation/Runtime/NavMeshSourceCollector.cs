@@ -73,15 +73,8 @@ namespace SCPSLBot.Navigation.Runtime
 
             fallbackFloors.Clear();
             RoomsWithUnusableMeshes.Clear();
-            previousComponents.Clear();
-            currentComponents.Clear();
-            previousPositions.Clear();
-            currentPositions.Clear();
-            previousBasis.Clear();
-            currentBasis.Clear();
             loggedModifierBoxes = false;
             doorBoxCache.Clear();
-            LastChangeSummary = string.Empty;
             Areas.Clear();
             UnusableMeshSources = 0;
             ModifierBoxes = 0;
@@ -103,10 +96,9 @@ namespace SCPSLBot.Navigation.Runtime
         }
 
         /// <summary>
-        /// Fills <paramref name="sources"/> for <paramref name="bounds"/>. Returns a hash of the
-        /// collected geometry so callers can skip unchanged rebuilds.
+        /// Fills <paramref name="sources"/> for <paramref name="bounds"/>. Includes the geometry from the optional custom region.
         /// </summary>
-        public ulong Collect(Bounds bounds, bool keycardAreaRouting, List<NavMeshBuildSource> sources, Bounds? customBounds = null)
+        public void Collect(Bounds bounds, bool keycardAreaRouting, List<NavMeshBuildSource> sources, Bounds? customBounds = null)
         {
             sources.Clear();
             RoomsWithUnusableMeshes.Clear();
@@ -206,120 +198,9 @@ namespace SCPSLBot.Navigation.Runtime
                 AddKeycardModifierBoxes(sources);
             }
 
-            RecordComponents(sources);
-            foreach (var source in sources)
-                if (source.component != null && customSourceIds.Contains(source.component.GetInstanceID())) CustomSources++;
-            return Hash(sources);
-        }
-
-        private readonly Dictionary<int, string> previousComponents = new();
-        private readonly Dictionary<int, string> currentComponents = new();
-        private readonly Dictionary<int, Vector3> previousPositions = new();
-        private readonly Dictionary<int, Vector3> currentPositions = new();
-        private readonly Dictionary<int, Component> sourceComponents = new();
-        private readonly Dictionary<int, Vector3> previousBasis = new();
-        private readonly Dictionary<int, Vector3> currentBasis = new();
-
-        private static string HierarchyPath(Transform transform)
-        {
-            var parts = new List<string>();
-            var depth = 0;
-            while (transform != null && depth++ < 6)
-            {
-                parts.Add(transform.name + (transform.GetComponent<ReferenceHub>() != null ? "(hub)" : string.Empty));
-                transform = transform.parent;
-            }
-
-            parts.Reverse();
-            return string.Join("/", parts);
-        }
-
-        /// <summary>Describes the components that appeared/disappeared since the previous collection (diagnostics for reconcile churn).</summary>
-        public string LastChangeSummary { get; private set; } = string.Empty;
-
-        private void RecordComponents(List<NavMeshBuildSource> sources)
-        {
-            currentComponents.Clear();
-            currentPositions.Clear();
-            currentBasis.Clear();
-            sourceComponents.Clear();
-            foreach (var source in sources)
-            {
-                if (source.component == null)
-                {
-                    continue;
-                }
-
-                var id = source.component.GetInstanceID();
-                if (!currentComponents.ContainsKey(id))
-                {
-                    currentComponents[id] = $"{source.component.transform.root.name}:{source.component.name}/{LayerMask.LayerToName(source.component.gameObject.layer)}/{source.shape}";
-                    currentPositions[id] = new Vector3(source.transform.m03, source.transform.m13, source.transform.m23);
-                    currentBasis[id] = new Vector3(source.transform.m00, source.transform.m02, source.transform.m11) + source.size * 0.001f;
-                    sourceComponents[id] = source.component;
-                }
-            }
-
-            if (previousComponents.Count > 0)
-            {
-                var added = new List<string>();
-                var removed = new List<string>();
-                foreach (var pair in currentComponents)
-                {
-                    if (!previousComponents.ContainsKey(pair.Key) && added.Count < 6)
-                    {
-                        added.Add(pair.Value);
-                    }
-                }
-
-                foreach (var pair in previousComponents)
-                {
-                    if (!currentComponents.ContainsKey(pair.Key) && removed.Count < 6)
-                    {
-                        removed.Add(pair.Value);
-                    }
-                }
-
-                var moved = new List<string>();
-                var movedPaths = new List<string>();
-                foreach (var pair in currentBasis)
-                {
-                    if (previousBasis.TryGetValue(pair.Key, out var previousB) && (previousB - pair.Value).sqrMagnitude > 1e-6f && moved.Count < 6)
-                    {
-                        moved.Add($"{currentComponents[pair.Key]}~rot/scale");
-                        if (movedPaths.Count < 2 && sourceComponents.TryGetValue(pair.Key, out var rotated) && rotated != null)
-                        {
-                            movedPaths.Add(HierarchyPath(rotated.transform));
-                        }
-                    }
-                }
-
-                foreach (var pair in currentPositions)
-                {
-                    if (previousPositions.TryGetValue(pair.Key, out var previous) && (previous - pair.Value).sqrMagnitude > 0.0004f && moved.Count < 6)
-                    {
-                        moved.Add($"{currentComponents[pair.Key]}@{(previous - pair.Value).magnitude:F2}m");
-                        if (movedPaths.Count < 2 && sourceComponents.TryGetValue(pair.Key, out var component) && component != null)
-                        {
-                            movedPaths.Add(HierarchyPath(component.transform));
-                        }
-                    }
-                }
-
-                LastChangeSummary = added.Count == 0 && removed.Count == 0 && moved.Count == 0
-                    ? "resized-or-rotated"
-                    : $"added=[{string.Join(",", added)}] removed=[{string.Join(",", removed)}] moved=[{string.Join(",", moved)}] movedPaths=[{string.Join(" | ", movedPaths)}]";
-            }
-
-            previousComponents.Clear();
-            previousPositions.Clear();
-            previousBasis.Clear();
-            foreach (var pair in currentComponents)
-            {
-                previousComponents[pair.Key] = pair.Value;
-                previousPositions[pair.Key] = currentPositions[pair.Key];
-                previousBasis[pair.Key] = currentBasis[pair.Key];
-            }
+            if (customSourceIds.Count > 0)
+                foreach (var source in sources)
+                    if (source.component != null && customSourceIds.Contains(source.component.GetInstanceID())) CustomSources++;
         }
 
         private void CollectMarkups()
@@ -544,6 +425,7 @@ namespace SCPSLBot.Navigation.Runtime
                 var center = door.transform.TransformPoint(localCenter);
                 sources.Add(new NavMeshBuildSource
                 {
+                    component = door,
                     shape = NavMeshBuildSourceShape.ModifierBox,
                     transform = Matrix4x4.TRS(center, door.transform.rotation, Vector3.one),
                     size = size,
@@ -604,54 +486,6 @@ namespace SCPSLBot.Navigation.Runtime
             var scale = door.lossyScale;
             localSize = new Vector3(localSize.x * Mathf.Abs(scale.x), localSize.y * Mathf.Abs(scale.y), localSize.z * Mathf.Abs(scale.z));
             return true;
-        }
-
-        // Order-independent: the builder returns the same set in a different order from one
-        // collection to the next (physics iteration order follows moving objects), and an
-        // order-sensitive digest would rebuild tiles every cycle for nothing.
-        private static ulong Hash(List<NavMeshBuildSource> sources)
-        {
-            const ulong prime = 1099511628211UL;
-            var total = unchecked((ulong)sources.Count * 0x9E3779B97F4A7C15UL);
-            foreach (var source in sources)
-            {
-                var hash = 14695981039346656037UL;
-                hash = Mix(hash, (ulong)source.shape, prime);
-                hash = Mix(hash, (ulong)source.area, prime);
-                hash = Mix(hash, (ulong)(source.sourceObject != null ? source.sourceObject.GetInstanceID() : 0), prime);
-                hash = Mix(hash, (ulong)(source.component != null ? source.component.GetInstanceID() : 0), prime);
-                hash = Mix(hash, Quantize(source.size.x), prime);
-                hash = Mix(hash, Quantize(source.size.y), prime);
-                hash = Mix(hash, Quantize(source.size.z), prime);
-                var m = source.transform;
-                hash = Mix(hash, Quantize(m.m03), prime);
-                hash = Mix(hash, Quantize(m.m13), prime);
-                hash = Mix(hash, Quantize(m.m23), prime);
-                hash = Mix(hash, Quantize(m.m00), prime);
-                hash = Mix(hash, Quantize(m.m02), prime);
-                hash = Mix(hash, Quantize(m.m11), prime);
-                unchecked
-                {
-                    // Final avalanche so that adding per-source digests stays collision-resistant.
-                    hash ^= hash >> 31;
-                    hash *= 0xBF58476D1CE4E5B9UL;
-                    hash ^= hash >> 29;
-                    total += hash;
-                }
-            }
-
-            return total;
-        }
-
-        private static ulong Quantize(float value) => unchecked((ulong)(long)Mathf.Round(value * 100f));
-
-        private static ulong Mix(ulong hash, ulong value, ulong prime)
-        {
-            unchecked
-            {
-                hash ^= value;
-                return hash * prime;
-            }
         }
     }
 }
