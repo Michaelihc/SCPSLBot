@@ -4,6 +4,7 @@ using Mirror;
 using NetworkManagerUtils.Dummies;
 using PlayerRoles;
 using PlayerRoles.FirstPersonControl.NetworkMessages;
+using System.Collections;
 using System.Reflection;
 
 namespace SCPSLBot.AI
@@ -12,6 +13,9 @@ namespace SCPSLBot.AI
     internal static class DummyPositionMessagePatch
     {
         private static readonly FieldInfo VisibilityListeners = AccessTools.Field(typeof(PlayerEvents), "ValidatedVisibility");
+        // LabAPI 1.2 (15.0): the field holds a LabEvent that is never null; its handlers sit in priority lists.
+        private static readonly MethodInfo SortedHandlers = VisibilityListeners == null
+            ? null : AccessTools.PropertyGetter(VisibilityListeners.FieldType, "SortedHandlers");
         private static readonly FieldInfo RoleSyncListeners = AccessTools.Field(typeof(FpcServerPositionDistributor), "_roleSyncEvent");
 
         [HarmonyPrefix]
@@ -28,10 +32,27 @@ namespace SCPSLBot.AI
             // still need the native per-pair callbacks whenever another plugin observes them.
             // An unfamiliar game build also takes the native path.
             if (VisibilityListeners == null || RoleSyncListeners == null
-                || VisibilityListeners.GetValue(null) != null || RoleSyncListeners.GetValue(null) != null)
+                || HasVisibilityListeners() || RoleSyncListeners.GetValue(null) != null)
                 return true;
 
             writer.WriteUShort(0);
+            return false;
+        }
+
+        private static bool HasVisibilityListeners()
+        {
+            var listeners = VisibilityListeners.GetValue(null);
+            if (listeners == null)
+                return false;
+            if (SortedHandlers?.Invoke(listeners, null) is not IDictionary priorities)
+                return true;
+
+            foreach (ICollection handlers in priorities.Values)
+            {
+                if (handlers.Count > 0)
+                    return true;
+            }
+
             return false;
         }
     }
