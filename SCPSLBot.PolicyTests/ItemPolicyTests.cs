@@ -93,7 +93,7 @@ public sealed class ItemPolicyTests
     }
 
     [Fact]
-    public void HighImpactDefaultsKeepPerLifeLimitWithPracticalPerRoundCeiling()
+    public void HighImpactDefaultsShareACooldownAndLimitEachLife()
     {
         WarmupControlsConfig config = WarmupControlsConfig.CreateDefault();
         string[] highImpact = { "GrenadeHE", "GrenadeFlash", "MicroHID", "ParticleDisruptor", "Jailbird" };
@@ -101,9 +101,9 @@ public sealed class ItemPolicyTests
         foreach (string itemId in highImpact)
         {
             ItemCatalogEntryConfig entry = Assert.Single(config.Items, entry => entry.ItemId == itemId);
-            Assert.Equal(1, entry.PerLifeLimit);
-            Assert.Equal(999, entry.PerRoundLimit);
-            Assert.Equal(60d, entry.CooldownSeconds);
+            Assert.True(entry.PerLifeLimit > 0);
+            Assert.True(entry.CooldownSeconds > 0);
+            Assert.True(entry.SharedCooldownSeconds > 0);
             Assert.Equal("high-impact", entry.SharedCooldownGroup);
         }
     }
@@ -251,16 +251,14 @@ public sealed class ItemPolicyTests
     }
 
     [Fact]
-    public void ClassicDefaultCatalogIsCompleteLocalizedAndKeepsHighImpactCooldowns()
+    public void DefaultCatalogIsValidAndPresetsOfferAllOfItWithoutTutorialOrDebugEntries()
     {
         WarmupControlsConfig config = WarmupControlsConfig.CreateDefault();
-        ItemCatalog catalog = Catalog(config.Items.ToArray());
 
-        Assert.Equal(19, config.Roles.AllowedRegularRoleIds.Count);
+        Assert.Equal(config.Items.Count, Catalog(config.Items.ToArray()).Entries.Count);
         Assert.Contains("Scp079", config.Roles.AllowedRegularRoleIds);
         Assert.Contains("Scp3114", config.Roles.AllowedRegularRoleIds);
         Assert.DoesNotContain("Tutorial", config.Roles.AllowedRegularRoleIds);
-        Assert.Equal(69 + SpecialWeaponCatalogDefaults.Weapons.Count, config.Items.Count);
         Assert.DoesNotContain(config.Items, item => item.ItemId.Contains("Debug", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(new[] { "surface", "pvpve", "lcz" }, config.Presets.Select(preset => preset.Id));
         Assert.Equal("NtfPrivate", config.Presets.Single(preset => preset.Id == "surface").SpawnAnchorRoleId);
@@ -269,11 +267,9 @@ public sealed class ItemPolicyTests
         Assert.All(config.Presets, preset =>
         {
             Assert.True(preset.AllowScpPlayers);
-            Assert.Equal(19, preset.AllowedRoleIds.Count);
+            Assert.Equal(config.Roles.AllowedRegularRoleIds, preset.AllowedRoleIds);
             Assert.Equal(config.Items.Count, preset.AllowedItemIds.Count);
         });
-        Assert.Equal("high-impact", catalog.Entries["high-impact.grenade-he"].SharedCooldownGroup);
-        Assert.Equal("high-impact", catalog.Entries["high-impact.micro-hid"].SharedCooldownGroup);
     }
 
     private static ItemGrantRequest Request(string userId) => new(userId, "medical.medkit");

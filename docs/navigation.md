@@ -19,8 +19,8 @@ What the patcher does:
   The `.bak` originals stay beside them.
 - It writes `SCPSL_Data/navmesh-asset-patch.json`, and `restore` puts the originals back.
 - `verify` exits 2 when a game update or Steam file validation has restored the stock files.
-  `tools\Start-BotTestServer8888.ps1`, the isolated 8891 drivers and the production deploy script
-  refuse to start an unpatched server.
+  `tools\Start-BotTestServer8888.ps1`, the playtest driver `tests/playtest/tools/check_normal_round.py`
+  and the production deploy script refuse to start an unpatched server.
 - Client files are never touched.
 
 To skip patching, set `navigation.backend: Authored`. Bots then use the hand-authored navmesh embedded

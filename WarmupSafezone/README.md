@@ -104,7 +104,7 @@ hint_display:
 
 The axis/threshold/minimum-X fields control the restored Surface gameplay volume and visible boundary. Native `Map.EscapeZones` remain an additional protected fallback. `surface_escape_blocker_depth` controls the approach band outside the configured threshold.
 
-The default hint layout keeps HSM's centre alignment and middle anchor while using explicit X/Y values and a transparent 49-column tail on every row. This places visible text in a compact top-left lane without changing HSM's centred text-area model. The localized fixtures, ten 1920x1080 collision-gated renders, and exact measured bounds are under `tests/ui`.
+The default hint layout keeps HSM's centre alignment and middle anchor while using explicit X/Y values and a transparent 49-column tail on every row. This places visible text in a compact top-left lane without changing HSM's centred text-area model. The localized fixtures are under `tests/ui`; the gate below renders them.
 
 There are no player commands. The read-only RA/server-console command `safezone status [playerId]` reports the plugin version, which safezones are enabled, the blocked projectile and drop lists, the live visual toy count, the SCP-914 gate position and the Class-D cells room; with a player ID it also reports that player's position and current safezone membership.
 

@@ -50,8 +50,8 @@ dotnet $patcher dump    --server "<server root>" --name <mesh name>   # serializ
 ```
 
 The server root is the folder containing `SCPSL_Data` (`SCPSL_SERVER_ROOT` is used when `--server`
-is omitted). `verify` is wired into `Start-BotTestServer8888.ps1` and the isolated 8891 drivers under
-`tests/playtest/tools/`. `Deploy-BotProduction7777.sh` checks for the patch manifest when the host uses
+is omitted). `verify` is wired into `Start-BotTestServer8888.ps1` and the playtest driver
+`tests/playtest/tools/check_normal_round.py`. `Deploy-BotProduction7777.sh` checks for the patch manifest when the host uses
 `navigation.backend: Runtime`. Re-apply after every game update; the manifest records the
 `Assembly-CSharp.dll` hash it was made for.
 

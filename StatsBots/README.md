@@ -85,6 +85,6 @@ The audit specified behavior but not score amount, tier thresholds, or title cat
 
 LabAPI currently exposes no authenticated client-language value. With `language: ""`, StatsBots attempts a future public `ClientLanguage`/`Language` wrapper property and otherwise falls back to Chinese; `cn` and `en` force one language. The static two-button SSS captions use the forced language or Chinese fallback for the same reason.
 
-The abbreviated left-lane profile passes the registered EN/CN inventory, announcements/stat-bar, spectator, waiting, and spawn-flash collision checks against the fixtures under `tests/ui/`; live deployment still needs to confirm TextMeshPro rendering.
+Live deployment still needs to confirm TextMeshPro rendering of the abbreviated left-lane profile.
 
 StatsSystem exposes no public hydration-complete/health receipt and mutation calls return `void`. StatsBots keeps early scoring events in a queue bounded at 64 per user and 512 globally. After the five-second grace it completes a worker-thread hydrate check before initializing a genuinely missing record, but cannot turn the upstream contract into a per-write durability guarantee. Provider errors remain visible; deploy database/file snapshots and monitor StatsSystem logs.
