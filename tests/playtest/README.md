@@ -169,7 +169,6 @@ keycard door classes, a bake under 5 s, a room index under 1.5 s, and complete p
 LczClassDSpawn -> HczWarhead, LczClassDSpawn -> Lcz914, Hcz049 -> EzGateA and EzGateA -> Outside.
 `scpslbot-keycard-routing-survey` drives `botspike survey keycard`: for every keycard door a path
 across the doorway must be blocked (or clearly longer) without the card and complete with it.
-`scpslbot-unity-navmesh-probe` remains the research probe (sources, build time, coverage detail).
 
 ```powershell
 python tests/playtest/tools/check_normal_round.py --scenario scpslbot-runtime-navmesh-gate --management --limit 300

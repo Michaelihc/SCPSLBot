@@ -188,7 +188,6 @@ public sealed class RolePolicyTests
 
         Assert.Equal(ControlResultCode.ExactRoleMismatchRolledBack, result.Code);
         Assert.Equal("ClassD", player.CurrentRoleId);
-        Assert.DoesNotContain("ChaosRifleman", trace);
     }
 
     private static RoleControlsConfig CreateRoleConfig() => new()

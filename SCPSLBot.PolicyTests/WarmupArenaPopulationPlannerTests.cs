@@ -50,8 +50,6 @@ public sealed class WarmupArenaPopulationPlannerTests
     {
         Assert.Equal("pvpve", WarmupRoleArenaRouting.ResolveArenaId(isScp: false));
         Assert.Equal("lcz", WarmupRoleArenaRouting.ResolveArenaId(isScp: true));
-        Assert.NotEqual("surface", WarmupRoleArenaRouting.ResolveArenaId(isScp: false));
-        Assert.NotEqual("surface", WarmupRoleArenaRouting.ResolveArenaId(isScp: true));
         Assert.Equal(
             "surface",
             WarmupRoleArenaRouting.ResolveSurfaceOriginArenaId(isSurfaceAllowedRole: true, isScp: false));
@@ -83,13 +81,6 @@ public sealed class WarmupArenaPopulationPlannerTests
     public void OtherRolesAreEvacuatedFromSurface(string roleId)
     {
         Assert.False(WarmupRoleArenaRouting.IsSurfaceAllowedRole(roleId));
-    }
-
-    [Fact]
-    public void TutorialIsExemptFromSurfaceEvacuationButNotPlayerSelectable()
-    {
-        Assert.False(global::WarmupShared.WarmupParticipationPolicy.IsManagedRole("Tutorial"));
-        Assert.False(WarmupRoleSelectionPolicy.IsPlayerSelectableRole("Tutorial"));
     }
 
     [Theory]

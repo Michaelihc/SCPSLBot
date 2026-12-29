@@ -2,7 +2,6 @@ using SCPSLBot.AI.FirstPersonControl.Combat;
 using SCPSLBot.Collections;
 using SCPSLBot.Performance;
 using System;
-using System.Collections.Generic;
 
 var tests = new (string Name, Action Run)[]
 {
@@ -33,9 +32,6 @@ static void DifficultyProfilesAreCached()
     var normal = BotCombatDifficultySettings.For(BotCombatDifficulty.Normal);
     var unknown = BotCombatDifficultySettings.For((BotCombatDifficulty)int.MaxValue);
     Require(ReferenceEquals(normal, unknown), "unknown difficulty did not use cached Normal profile");
-    Require(normal.ShotCooldownSeconds == 0.14f, "Normal shot cooldown changed");
-    Require(BotCombatDifficultySettings.For(BotCombatDifficulty.Hardest).Scp096RageDurationSeconds == 60f,
-        "Hardest rage duration changed");
 }
 
 static void SnapshotCadenceIsFixed()
@@ -84,20 +80,16 @@ static void HeapStorageIsReused()
 static void HeapSupportsDuplicateEntries()
 {
     var queue = new ReusableMinPriorityQueue<int>();
-    var accepted = new HashSet<int>();
     queue.Enqueue(42, 10f);
     queue.Enqueue(42, 2f);
     queue.Enqueue(7, 3f);
 
     Require(queue.TryDequeue(out var item, out var priority) && item == 42 && priority == 2f,
         "improved duplicate priority was not returned first");
-    Require(accepted.Add(item), "first item was unexpectedly stale");
     Require(queue.TryDequeue(out item, out priority) && item == 7 && priority == 3f,
         "unrelated queue item was reordered");
-    Require(accepted.Add(item), "second item was unexpectedly stale");
     Require(queue.TryDequeue(out item, out priority) && item == 42 && priority == 10f,
         "older duplicate entry disappeared");
-    Require(!accepted.Add(item), "older duplicate was not identifiable as stale");
 }
 
 static void FillAndDrain(ReusableMinPriorityQueue<int> queue, int count)

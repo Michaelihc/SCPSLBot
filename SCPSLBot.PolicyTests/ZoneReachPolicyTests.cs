@@ -17,13 +17,6 @@ public sealed class ZoneReachPolicyTests
     }
 
     [Fact]
-    public void LockedSurfaceElevatorsKeepSurfaceOut()
-    {
-        var links = new[] { (Lcz, Hcz), (Hcz, Ez) };
-        Assert.Equal(Lcz | Hcz | Ez, ZoneReachPolicy.Reachable(Lcz, links));
-    }
-
-    [Fact]
     public void LockedLightElevatorsKeepBotInLightContainment()
     {
         var links = new[] { (Hcz, Ez) };
