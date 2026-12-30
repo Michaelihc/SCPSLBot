@@ -52,12 +52,13 @@ namespace SCPSLBot.AI.FirstPersonControl.Looking
 
             TargetHorizontalRotation = hRotation;
 
-            var turnAlpha = 1f - Mathf.Exp(-TurnResponsiveness * Time.deltaTime);
+            var turnAlpha = 1f - Mathf.Exp(-(SCPSLBot.Api.BotCombatTuning.TurnResponsiveness ?? TurnResponsiveness) * Time.deltaTime);
+            var maxTurn = SCPSLBot.Api.BotCombatTuning.MaxTurnDegreesPerSecond ?? MaxSteeringForceDegrees;
             hRotation = Quaternion.Slerp(Quaternion.identity, hRotation, turnAlpha);
             vRotation = Quaternion.Slerp(Quaternion.identity, vRotation, turnAlpha);
 
-            hRotation = Quaternion.RotateTowards(Quaternion.identity, hRotation, Time.deltaTime * MaxSteeringForceDegrees);
-            vRotation = Quaternion.RotateTowards(Quaternion.identity, vRotation, Time.deltaTime * MaxSteeringForceDegrees);
+            hRotation = Quaternion.RotateTowards(Quaternion.identity, hRotation, Time.deltaTime * maxTurn);
+            vRotation = Quaternion.RotateTowards(Quaternion.identity, vRotation, Time.deltaTime * maxTurn);
 
             DesiredHorizontalRotation = hRotation;
             DesiredVerticalRotation = vRotation;

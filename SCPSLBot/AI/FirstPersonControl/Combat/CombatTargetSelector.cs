@@ -87,6 +87,19 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
             var botHub = botPlayer.BotHub.PlayerHub;
             var botPosition = botPlayer.PlayerPosition;
 
+            // A plugin-chosen target is fought whenever it can be: hostile, in range and in sight.
+            var preferred = BotCombatDirectives.GetPreferredTarget(botHub);
+            if (preferred != null && AreHostile(botHub, preferred))
+            {
+                var preferredDistance = Vector3.Distance(botPosition, preferred.transform.position);
+                if (preferredDistance <= MaxTargetDistance
+                    && BuildTarget(preferred, preferredDistance) is { } preferredTarget)
+                {
+                    target = preferredTarget;
+                    return true;
+                }
+            }
+
             CombatTarget best = null;
             CombatTarget currentVisible = null;
             float bestDistanceSquared = float.PositiveInfinity;
@@ -224,6 +237,11 @@ namespace SCPSLBot.AI.FirstPersonControl.Combat
             if (!BotServerPolicy.AllowsCombat(bot, candidate))
             {
                 return false;
+            }
+
+            if (BotServerPolicy.Hostility?.Invoke(bot, candidate) is { } overridden)
+            {
+                return overridden;
             }
 
             var botTeam = bot.roleManager.CurrentRole.Team;

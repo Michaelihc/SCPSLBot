@@ -128,6 +128,7 @@ namespace SCPSLBot.AI
             SightSense.RetryPendingDisposals(force: true);
 
             orders.Clear();
+            BotCombatDirectives.Clear();
             requestedRoles.Clear();
             pathTarget = null;
             nextPathTargetUpdateTime = 0f;
@@ -151,6 +152,7 @@ namespace SCPSLBot.AI
             SightSense.RetryPendingDisposals(force: true);
 
             orders.Clear();
+            BotCombatDirectives.Clear();
             requestedRoles.Clear();
             pathTarget = null;
             nextPathTargetUpdateTime = 0f;
@@ -221,6 +223,7 @@ namespace SCPSLBot.AI
             {
                 Debug.LogException(exception);
                 orders.Remove(referenceHub);
+                BotCombatDirectives.Forget(referenceHub);
                 requestedRoles.Remove(referenceHub);
                 BotPlayers.Remove(referenceHub);
 
@@ -465,6 +468,7 @@ namespace SCPSLBot.AI
             }
 
             orders.Remove(userHub);
+            BotCombatDirectives.Forget(userHub);
             requestedRoles.Remove(userHub);
             if (BotPlayers.TryGetValue(userHub, out var botHub))
             {
@@ -559,6 +563,10 @@ namespace SCPSLBot.AI
 
             var state = CreateOrderState(hub, goal, kind, description);
             orders[hub] = state;
+            if (BotCombatDirectives.TryGet(hub, out var directives))
+            {
+                directives.Engaged = false;
+            }
 
             var backend = NavigationSystem.Instance.Backend;
             var capsule = (hub.roleManager.CurrentRole as FpcStandardRoleBase)?.FpcModule.CharacterControllerSettings;
@@ -601,6 +609,117 @@ namespace SCPSLBot.AI
                 LastWaypointDistance = float.PositiveInfinity,
                 NextBreadcrumbAt = now + 2f,
             };
+        }
+
+        public bool Engage(ReferenceHub hub, Vector3 post, float leash, Vector3? facing)
+        {
+            if (hub == null || !BotPlayers.ContainsKey(hub))
+            {
+                return false;
+            }
+
+            // An engaged bot fights: no order may leave it passive.
+            orders.Remove(hub);
+            var state = BotCombatDirectives.GetOrCreate(hub);
+            state.Engaged = true;
+            state.Post = post;
+            state.Leash = Mathf.Max(BotCombatDirectives.PostArrivalDistance, leash);
+            state.Facing = facing;
+            LabLogger.Info($"[BotOrders] ENGAGE bot={BotName(hub)} post={Format(post)} leash={state.Leash:F1}");
+            return true;
+        }
+
+        public bool Disengage(ReferenceHub hub)
+        {
+            if (hub == null || !BotPlayers.ContainsKey(hub) || !BotCombatDirectives.TryGet(hub, out var state))
+            {
+                return false;
+            }
+
+            state.Engaged = false;
+            return true;
+        }
+
+        public bool TryGetCombatTarget(ReferenceHub hub, out ReferenceHub target)
+        {
+            target = null;
+            if (hub == null || !BotPlayers.TryGetValue(hub, out var bot) || bot.CurrentBotPlayer != bot.FpcPlayer)
+            {
+                return false;
+            }
+
+            target = bot.FpcPlayer.Combat.CurrentTarget;
+            return target != null;
+        }
+
+        public bool TryGetThinkCount(ReferenceHub hub, out long count)
+        {
+            count = 0;
+            if (hub == null || !BotPlayers.TryGetValue(hub, out var bot) || bot.FpcPlayer == null)
+            {
+                return false;
+            }
+
+            count = bot.FpcPlayer.ThinkCount;
+            return true;
+        }
+
+        public bool SetPreferredTarget(ReferenceHub hub, ReferenceHub target)
+        {
+            if (hub == null || !BotPlayers.ContainsKey(hub) || target == hub)
+            {
+                return false;
+            }
+
+            BotCombatDirectives.GetOrCreate(hub).PreferredTarget = target;
+            return true;
+        }
+
+        public bool UseItem(ReferenceHub hub, ushort itemSerial, float seconds)
+        {
+            if (hub == null || !BotPlayers.TryGetValue(hub, out var bot)
+                || hub.inventory == null || !hub.inventory.UserInventory.Items.ContainsKey(itemSerial))
+            {
+                return false;
+            }
+
+            var state = BotCombatDirectives.GetOrCreate(hub);
+            var lease = bot.FpcPlayer.ItemLease;
+            // A new use replaces the previous one's deadline; another holder (a door keycard) wins.
+            lease.Release(state.ItemUse);
+            if (!lease.Acquire(state.ItemUse, Mathf.Max(0f, seconds)))
+            {
+                return false;
+            }
+
+            hub.inventory.ServerSelectItem(itemSerial);
+            return true;
+        }
+
+        public bool EndItemUse(ReferenceHub hub)
+        {
+            if (hub == null || !BotPlayers.TryGetValue(hub, out var bot) || !BotCombatDirectives.TryGet(hub, out var state))
+            {
+                return false;
+            }
+
+            bot.FpcPlayer.ItemLease.Release(state.ItemUse);
+            state.AimUntil = 0f;
+            return true;
+        }
+
+        public bool AimAt(ReferenceHub hub, Vector3 point, ReferenceHub target, float seconds)
+        {
+            if (hub == null || !BotPlayers.ContainsKey(hub))
+            {
+                return false;
+            }
+
+            var state = BotCombatDirectives.GetOrCreate(hub);
+            state.Aim = target == null ? point : null;
+            state.AimTarget = target;
+            state.AimUntil = Time.time + Mathf.Max(0f, seconds);
+            return true;
         }
 
         public bool StopOrder(ReferenceHub hub, string reason)
