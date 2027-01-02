@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep bodies used by SCP-3114 during warmup overflow cleanup so a disguise can finish
+  without repeated missing-transform errors.
+
 - Defer warmup round auto-start until `WaitingForPlayers` so native `ServerLogs.StartLogging()`
   runs before the first `Round has been started.` log entry, preventing `ServerLogs` from staying
   silently disabled for the session.

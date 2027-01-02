@@ -128,7 +128,9 @@ Admin. StatsBots adds Display toggles and an unlocked-only title selector, with
 When the count grows more than `cleanup_item_threshold` above the round baseline, it does the
 following, then captures a new baseline:
 
-- runs the game's native item, corpse, blood and bullet-hole cleanup;
+- clears items, blood, bullet holes and corpses. A body used by SCP-3114 stays while
+  the disguise is being equipped or worn. If the game has not yet identified the body,
+  corpse cleanup waits for the next overflow;
 - runs `repair **` for all repairable doors.
 
 ## Companions
