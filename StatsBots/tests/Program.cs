@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using StatsBots.Config;
 using StatsBots.Core;
@@ -22,7 +23,8 @@ internal static class Program
         Run("provider loading/failure never becomes a fake zero", ProviderFailure);
         Run("skill decay, combat-only sampling and rating", Skill);
         Run("season placement, curve, ties, persistence and archive", Season);
-        Console.WriteLine($"StatsBots pure tests: {_passed}/9 passed");
+        Run("season file compatibility and incomplete snapshot protection", SeasonFiles);
+        Console.WriteLine($"StatsBots pure tests: {_passed}/10 passed");
         return 0;
     }
 
@@ -73,6 +75,45 @@ internal static class Program
             try { new SeasonLadder(directory, 1, start + 63); }
             catch (InvalidDataException) { return; }
             throw new InvalidOperationException("Closed season reopened.");
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
+    private static void SeasonFiles()
+    {
+        string directory = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string path = Path.Combine(directory, "current.json");
+            File.WriteAllText(path + ".tmp", "");
+            var fresh = new SeasonLadder(directory, 1, 1000);
+            Equal(0, fresh.Standings(1000).Count);
+            False(File.Exists(path + ".tmp"));
+
+            // The previous serializer used a simple dictionary and alphabetical member order.
+            const string saved = """
+                {"Number":1,"Players":{"a@steam":{"Name":"星河","Sample":{"CombatSeconds":400,"Deaths":25,
+                "Hits":60.5,"Kills":45,"Shots":190},"Updated":1000}}}
+                """;
+            File.WriteAllText(path, saved);
+            var existing = new SeasonLadder(directory, 1, 1000);
+            Equal(new SkillSample(45, 25, 60.5, 190, 400), existing.Sample("a@steam", 1000));
+            Equal("星河", existing.Standings(1000).Single().Name);
+            existing.Record("b@steam", "New", default, 1000);
+            existing.Save();
+            Equal("星河", new SeasonLadder(directory, 1, 1000).Standings(1000).Single().Name);
+
+            // A missing field must not turn into a zero-valued score during rollover.
+            string broken = saved.Replace(",\"Shots\":190", "");
+            File.WriteAllText(path, broken);
+            try { new SeasonLadder(directory, 2, 1000); }
+            catch (JsonException)
+            {
+                Equal(broken, File.ReadAllText(path));
+                False(File.Exists(Path.Combine(directory, "season-1.json")));
+                return;
+            }
+            throw new InvalidOperationException("Incomplete season file accepted.");
         }
         finally { Directory.Delete(directory, true); }
     }

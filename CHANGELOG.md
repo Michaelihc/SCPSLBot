@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix StatsBots seasonal standings on Linux dedicated servers where Mono cannot load
+  the data contract serializer configuration. Existing season files remain readable.
+
 - Defer warmup round auto-start until `WaitingForPlayers` so native `ServerLogs.StartLogging()`
   runs before the first `Round has been started.` log entry, preventing `ServerLogs` from staying
   silently disabled for the session.
