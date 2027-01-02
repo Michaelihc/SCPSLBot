@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.Serialization;
-using System.Runtime.Serialization.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using StatsBots.Config;
 
@@ -54,30 +54,27 @@ internal static class SeasonCurve
     };
 }
 
-[DataContract]
 internal sealed class SeasonEntry
 {
-    [DataMember(IsRequired = true)] public string Name { get; set; } = "";
-    [DataMember(IsRequired = true)] public long Updated { get; set; }
-    [DataMember(IsRequired = true)] public SkillSample Sample { get; set; }
+    [JsonRequired] public string Name { get; set; } = "";
+    [JsonRequired] public long Updated { get; set; }
+    [JsonRequired] public SkillSample Sample { get; set; }
     public SkillSample At(long now) => SeasonCurve.Decay(Sample, now - Updated);
 }
 
-[DataContract]
 internal sealed class SeasonData
 {
-    [DataMember(IsRequired = true)] public int Number { get; set; }
-    [DataMember(IsRequired = true)] public Dictionary<string, SeasonEntry> Players { get; set; } = new();
+    [JsonRequired] public int Number { get; set; }
+    [JsonRequired] public Dictionary<string, SeasonEntry> Players { get; set; } = new();
 }
 
-[DataContract]
 internal sealed class SeasonStanding
 {
-    [DataMember] public string UserId { get; set; } = "";
-    [DataMember] public int Place { get; set; }
-    [DataMember] public string Name { get; set; } = "";
-    [DataMember] public int Rating { get; set; }
-    [DataMember] public string Tier { get; set; } = "";
+    public string UserId { get; set; } = "";
+    public int Place { get; set; }
+    public string Name { get; set; } = "";
+    public int Rating { get; set; }
+    public string Tier { get; set; } = "";
 }
 
 internal sealed class SeasonLadder
@@ -98,8 +95,10 @@ internal sealed class SeasonLadder
         if (File.Exists(_path))
         {
             using (var input = File.OpenRead(_path))
-                _data = (SeasonData)Serializer(typeof(SeasonData)).ReadObject(input)!;
-            if (_data == null || _data.Players == null || _data.Number < 1 || number < _data.Number)
+                _data = JsonSerializer.Deserialize<SeasonData>(input)
+                    ?? throw new InvalidDataException("Empty warmup season state.");
+            if (_data.Players == null || _data.Players.Values.Any(entry => entry?.Name == null)
+                || _data.Number < 1 || number < _data.Number)
                 throw new InvalidDataException("Invalid warmup season state or season number moved backwards.");
             if (_data.Number == number)
             {
@@ -174,15 +173,12 @@ internal sealed class SeasonLadder
         _dirty = false;
     }
 
-    private static DataContractJsonSerializer Serializer(Type type)
-        => new(type, new DataContractJsonSerializerSettings { UseSimpleDictionaryFormat = true, MaxItemsInObjectGraph = int.MaxValue });
-
-    private static void WriteAtomic(string path, object value)
+    private static void WriteAtomic<T>(string path, T value)
     {
         string temp = path + ".tmp";
         using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
         {
-            Serializer(value.GetType()).WriteObject(stream, value);
+            JsonSerializer.Serialize(stream, value);
             stream.Flush(true);
         }
         if (File.Exists(path)) File.Replace(temp, path, null);
