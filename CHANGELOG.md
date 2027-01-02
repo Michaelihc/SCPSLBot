@@ -2,14 +2,13 @@
 
 ## Unreleased
 
-- Fix StatsBots seasonal standings on Linux dedicated servers where Mono cannot load
-  the data contract serializer configuration. Existing season files remain readable.
-
 - Defer warmup round auto-start until `WaitingForPlayers` so native `ServerLogs.StartLogging()`
   runs before the first `Round has been started.` log entry, preventing `ServerLogs` from staying
   silently disabled for the session.
 - Keep wandering bots out of zones behind locked elevators. In warmup the Gate elevators are locked,
   and SCPs kept walking to them to reach Surface; they now roam the zones they can still reach.
+- Fix StatsBots seasonal standings on Linux dedicated servers where Mono cannot load
+  the data contract serializer configuration. Existing season files remain readable.
 
 ## v2026.11.07
 
